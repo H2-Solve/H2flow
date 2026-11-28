@@ -77,18 +77,26 @@ def read_bundle(bundle_root: str) -> list[Book]:
     return books
 
 
-def _select_books(bundle_root: str, book_slug: str | None) -> list[Book]:
+def _select_books(bundle_root: str, book_slug: str | None, exclude=()) -> list[Book]:
+    """The books to load: one (book_slug), or all, minus any in `exclude`."""
     books = read_bundle(bundle_root)
     if not books:
         raise ValueError(f"no collections found under {os.path.join(bundle_root, 'collections')}")
+    available = ", ".join(b.slug for b in books)
+    unknown = [slug for slug in exclude if slug not in {b.slug for b in books}]
+    if unknown:
+        raise ValueError(f"cannot exclude unknown book(s) {', '.join(unknown)}; available: {available}")
     if book_slug:
+        if book_slug in exclude:
+            raise ValueError(f"'{book_slug}' is both selected and excluded")
         wanted = [b for b in books if b.slug == book_slug]
         if not wanted:
-            raise ValueError(
-                f"no book '{book_slug}' in this bundle; available: " + ", ".join(b.slug for b in books)
-            )
+            raise ValueError(f"no book '{book_slug}' in this bundle; available: {available}")
         return wanted
-    return books
+    kept = [b for b in books if b.slug not in exclude]
+    if not kept:
+        raise ValueError("every book in the bundle is excluded")
+    return kept
 
 
 def module_title(bundle_root: str, module_id: str) -> str:
@@ -105,10 +113,10 @@ def module_title(bundle_root: str, module_id: str) -> str:
     return " ".join("".join(title_el.itertext()).split())
 
 
-def outline_lines(bundle_root: str, book_slug: str | None = None) -> list[str]:
+def outline_lines(bundle_root: str, book_slug: str | None = None, exclude=()) -> list[str]:
     """Book > chapter > module id + title, in book order. For writing test questions."""
     lines: list[str] = []
-    for book in _select_books(bundle_root, book_slug):
+    for book in _select_books(bundle_root, book_slug, exclude):
         lines.append(f"{book.slug}  ({book.title})")
         current: str | None = None
         for module_id, chapter in book.modules:
@@ -120,13 +128,19 @@ def outline_lines(bundle_root: str, book_slug: str | None = None) -> list[str]:
     return lines
 
 
-def collect_chunks(bundle_root: str, book_slug: str | None = None) -> tuple[list[Chunk], LoadReport]:
-    """Parse the modules of one book (or all books) in a bundle, labelled correctly.
+def collect_chunks(bundle_root: str, book_slug: str | None = None, exclude=()) -> tuple[list[Chunk], LoadReport]:
+    """Parse the modules of one book (or all books, minus `exclude`) in a bundle, labelled correctly.
 
-    A module shared by several books is parsed once, under the first book
-    (by file name) that lists it. Modules that no collection lists are skipped.
+    A module shared by several books is parsed once. Its `book_id` is the book you selected, or else
+    the first loaded book (by file name) that lists it; its `books` list is every book in the bundle
+    that lists it, whatever you load, so loading books one at a time gives the same result.
+    Modules that no collection lists are skipped.
     """
-    books = _select_books(bundle_root, book_slug)
+    books = _select_books(bundle_root, book_slug, exclude)
+    membership: dict[str, list[str]] = {}
+    for b in read_bundle(bundle_root):
+        for module_id in dict.fromkeys(m for m, _ in b.modules):
+            membership.setdefault(module_id, []).append(b.slug)
 
     chunks: list[Chunk] = []
     report = LoadReport()
@@ -148,6 +162,7 @@ def collect_chunks(bundle_root: str, book_slug: str | None = None) -> tuple[list
                 continue
             for c in parsed:
                 c.chapter = chapter
+                c.books = list(membership[module_id])
             chunks.extend(parsed)
             stats["modules"] += 1
             stats["chunks"] += len(parsed)
