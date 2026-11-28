@@ -51,3 +51,22 @@ because none beat the default.
   differentiation; "how are derivatives and integrals related" should find the Fundamental Theorem). Keyword
   tweaks will not fix these; the next step is embeddings, combined with keyword search.
 - Caveats: small question sets, and one question moving is 1/27. Treat differences of one or two questions as noise.
+
+## Multi-book index (20,954 chunks: calculus, college algebra, prealgebra without healthcare, statistics)
+
+All questions are about calculus; expected modules are in Volume 1.
+
+| Search | tuning hit@1 | hit@3 | hit@5 | MRR | holdout hit@1 | hit@3 | hit@5 | MRR |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Volume 1 only index (old parser) | 20 | 24 | 24 | 0.80 | 4 | 5 | 6 | 0.51 |
+| calculus volumes 1-3, no filter | 17 | 21 | 22 | 0.70 | 2 | 5 | 6 | 0.38 |
+| + college algebra, no filter | 15 | 18 | 20 | 0.62 | | | | |
+| + prealgebra and statistics, no filter | 14 | 17 | 20 | 0.59 | | | | |
+| all books, filter `calculus-volume-1` | 19 | 21 | 25 | 0.77 | 4 | 6 | 8 | 0.57 |
+| same, demote Exercises/Glossary x0.5 | 17 | 21 | 24 | 0.72 | | | | |
+
+- With the book filter, the larger index scores about the same as the original, so the parser, table, symbol
+  and books-list changes did not hurt retrieval.
+- Without a filter, scores fall as books are added: other books have competing passages for the same words.
+  Search should be scoped to a book (`get_documents(..., book=...)`).
+- Demoting Exercises/Glossary still does not help.
