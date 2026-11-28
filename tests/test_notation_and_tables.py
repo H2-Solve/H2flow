@@ -48,6 +48,15 @@ def test_limit_and_sum_keep_their_bounds():
     assert total == "\u2211_(i=1)^n"
 
 
+def test_the_summand_is_not_glued_to_a_simple_upper_bound():
+    bounds = "<mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mn>5</mn>"
+    summand = "<msup><mn>3</mn><mi>i</mi></msup>"
+    assert linear(f"<mrow><munderover><mo>\u2211</mo>{bounds}</munderover>{summand}</mrow>") == "\u2211_(i=1)^5 3^i"
+    long_bound = "<mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow>"
+    text = linear(f"<mrow><munderover><mo>\u2211</mo><mi>i</mi>{long_bound}</munderover>{summand}</mrow>")
+    assert text == "\u2211_i^(n+1)3^i"
+
+
 def test_accents_are_written_as_words():
     assert linear("<mover><mi>x</mi><mo>\u00af</mo></mover>") == "bar(x)"
     assert linear("<mover><mi>p</mi><mo>^</mo></mover>") == "hat(p)"

@@ -6,6 +6,7 @@ Run it with Elasticsearch up and the index loaded:
   python -m search.evaluate --baseline eval/baseline.json  # show rank changes vs that run
   python -m search.evaluate --fields "text,section^3" --baseline eval/baseline.json  # try a weighting
   python -m search.evaluate --demote 0.3 --baseline eval/baseline.json  # push Exercises/Glossary down
+  python -m search.evaluate --book calculus-volume-1 --baseline eval/baseline.json  # one book of a bigger index
 
 Questions live in eval/questions.json as
   [{"question": "power rule", "expect": ["m53575"]}, ...]
@@ -52,9 +53,12 @@ def run_eval(questions: list[dict], search, top_k: int) -> list[dict]:
     return results
 
 
-def describe_search(fields: list[str] | None, match_type: str, demote: float | None = None) -> str:
+def describe_search(fields: list[str] | None, match_type: str, demote: float | None = None,
+                    book: str | None = None) -> str:
     base = "text only (match)" if not fields else f"{','.join(fields)} [{match_type}]"
-    return base if demote is None else f"{base}, demote exercises/glossary x{demote}"
+    if demote is not None:
+        base = f"{base}, demote exercises/glossary x{demote}"
+    return base if not book else f"{base}, only {book}"
 
 
 def _fmt_rank(rank: int | None) -> str:
@@ -83,6 +87,7 @@ def main() -> None:
     ap.add_argument("--fields", help='comma-separated, e.g. "text,section^3,title^2" (default: text only)')
     ap.add_argument("--match-type", default="most_fields", choices=["most_fields", "best_fields"])
     ap.add_argument("--demote", type=float, help="multiply scores of Exercises/Glossary chunks by this (0 to 1)")
+    ap.add_argument("--book", help="only search this book, e.g. calculus-volume-1 (the questions are about one book)")
     add_connection_arguments(ap)
     args = ap.parse_args()
 
@@ -97,7 +102,7 @@ def main() -> None:
     from .retrieve import get_documents, parse_fields  # imported here so the scoring helpers need no Elasticsearch
 
     fields = parse_fields(args.fields)
-    desc = describe_search(fields, args.match_type, args.demote)
+    desc = describe_search(fields, args.match_type, args.demote, args.book)
 
     try:
         with get_client(args.es_url) as es:
@@ -105,7 +110,7 @@ def main() -> None:
                 questions,
                 lambda query, k: get_documents(query, top_k=k, index=args.index, es=es,
                                                fields=fields, match_type=args.match_type,
-                                               demote=args.demote),
+                                               demote=args.demote, book=args.book),
                 max(args.top_k, max(KS)),
             )
     except Exception as exc:
@@ -124,7 +129,8 @@ def main() -> None:
     print()
     for r in results:
         if r["rank"] is None:
-            seen = "; ".join(f"{h['module_id']} ({h['section'] or h['title']})" for h in r["hits"][:3])
+            seen = "; ".join(f"{h['module_id']} ({h['section'] or h['title']}) [{h.get('book_id', '')}]"
+                             for h in r["hits"][:3])
             print(f"MISS  {r['question']!r}  expected {r['expect']}  got: {seen}")
 
     s = summarize([r["rank"] for r in results])

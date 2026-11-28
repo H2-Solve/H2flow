@@ -143,7 +143,9 @@ def _math_to_text(el: ET.Element) -> str:
             return f"underline({kids[0]})"
         return f"{_operator_base(el[0], kids[0])}_{_wrap(el[1], kids[1])}"  # lim_(x->0)
     if name == "munderover" and len(kids) == 3:
-        return f"{_operator_base(el[0], kids[0])}_{_wrap(el[1], kids[1])}^{_wrap(el[2], kids[2])}"
+        upper = _wrap(el[2], kids[2])
+        gap = " " if _SIMPLE.fullmatch(upper) else ""  # "^5 3^i", not "^53^i"
+        return f"{_operator_base(el[0], kids[0])}_{_wrap(el[1], kids[1])}^{upper}{gap}"
     if name == "mmultiscripts" and kids:
         tags = [_local(c.tag) for c in el]
         split = tags.index("mprescripts") if "mprescripts" in tags else len(el)
