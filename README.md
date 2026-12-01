@@ -29,7 +29,7 @@ plain retrieval-based answer.
 | RAG prompting and generation | `RAG/main.py` | Elasticsearch retrieval and SymPy-verified retries |
 | HTTP API | `backend/` | *(not on main: `dylan/backend-api-starter`)* |
 | Frontend UI | — | *(planned; the `Frontend` branch has no UI code yet)* |
-| Accuracy benchmarking (raw model vs. system) | `benchmarking/` | Base and SymPy arms ready; RAG and full-system arms pending |
+| Accuracy benchmarking (raw model vs. system) | `benchmarking/` | All four arms ready; results in `benchmarking/RESULTS.md` |
 
 ## Components
 
@@ -219,8 +219,11 @@ Ollama server). API tests are in `tests/test_api.py` *(not on main: `dylan/backe
 grader for both. It reports accuracy with confidence intervals, a paired per-problem comparison, and cost
 (LLM calls and latency).
 
-- **Arms:** `base` (raw `gemma3:4b`) and `sympy` (the intent extraction → SymPy path in `verification.py`) are ready.
-  `rag` and `full` (`rag_with_verification`) are adapters waiting on the integration items listed under Outstanding issues.
+- **Arms:** `base` (raw `gemma3:4b`), `sympy` (the intent extraction → SymPy path in `verification.py`), `rag` (`rag()`)
+  and `full` (`rag_with_verification`, H2flow end to end). `rag` and `full` need Elasticsearch and the index.
+- **Results:** H2flow currently scores below the raw model: 26.9% against 71.2% on MATH-500, and 66.7% against 100% on calculus v1,
+  mostly because SymPy verification rejects correct answers when intent extraction is wrong. Details and recommended fixes are in
+  [benchmarking/RESULTS.md](benchmarking/RESULTS.md).
 - **Datasets:** MATH-500 (general math, downloaded on first use) and a starter calculus set written for this benchmark, with
   SymPy-computed answers.
 - **Protocol:** 3 seeds at temperature 0.2. Answers are graded with Math-Verify, which is independent of the system's own
@@ -275,8 +278,10 @@ The design choices, full protocol, output formats and benchmark TODOs are in [be
 - No CI, lockfile, or agreed Python version.
 
 **Benchmarking**
-- The `rag` and `full` arms can't run until the integration items above are done. The benchmark's own TODOs are in
-  [benchmarking/README.md](benchmarking/README.md#todo).
+- The full system loses 44 points to the raw model on MATH-500. The main causes, in the application code: verification discards
+  the model's answer when SymPy disagrees (even when SymPy's intent is wrong), malformed intents crash SymPy, and the prompt
+  forces the model to agree with SymPy. See [benchmarking/RESULTS.md](benchmarking/RESULTS.md#recommendations-for-the-system-application-code).
+  The benchmark's own TODOs are in [benchmarking/README.md](benchmarking/README.md#todo).
 - Raw-model baseline (gemma3:4b): 73.7% on MATH-500, in line with the published 75.6, and 100% on the 27-problem calculus starter set.
   The calculus set needs harder problems before it can show whether the system helps. Details are in
   [benchmarking/README.md](benchmarking/README.md#baseline-results).

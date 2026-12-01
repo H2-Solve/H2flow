@@ -15,6 +15,9 @@ The first target is **`gemma3:4b`** (Ollama). Any Ollama model can be passed wit
 | `rag` | `RAG/main.py` `rag()` with real Elasticsearch retrieval | **Ready** (needs Elasticsearch and the index), see [The `rag` and `full` arms](#the-rag-and-full-arms) |
 | `full` | `rag_with_verification()`, H2flow end to end | **Ready** (needs Elasticsearch and the index), see [The `rag` and `full` arms](#the-rag-and-full-arms) |
 
+**Latest results** (`base`, `rag` and `full`, `gemma3:4b`): [RESULTS.md](RESULTS.md). On MATH-500, `base` 71.2%, `rag` 64.4%,
+`full` 26.9%; on calculus v1, 100%, 92.6% and 66.7%.
+
 | Dataset | Size | Purpose |
 | --- | --- | --- |
 | `math500` | 500 | General math ([MATH-500](https://huggingface.co/datasets/HuggingFaceH4/MATH-500)); downloaded on first use into `.cache/` |
@@ -103,7 +106,7 @@ python -m benchmarking.run --arm rag --dataset math500 --seeds 0
 python -m benchmarking.run --arm full --dataset math500
 ```
 
-Most `rag` answers aren't in `oxed{}`, so extract them first, then report both ways
+Most `rag` answers aren't in `\boxed{}`, so extract them first, then report both ways
 (see [Answer extraction](#answer-extraction)):
 
 ```bash
@@ -213,7 +216,7 @@ the SymPy result and the number of solver calls.
 **Grading.**
 - `rag`: the prompt asks for no marked answer, so Math-Verify reads the whole response. Watch the extraction-failure count.
 - `full`, verified answers: the system writes `FINAL_ANSWER:` in SymPy syntax (`x**2*exp(x)`). The arm converts it to
-  `oxed{}` LaTeX with SymPy's own parser, not `verification.py`, so the grader stays independent.
+  `\boxed{}` LaTeX with SymPy's own parser, not `verification.py`, so the grader stays independent.
 - `full`, unsupported questions: graded on the plain RAG response.
 
 **`full` routes**, shown in the report:
@@ -231,13 +234,13 @@ extraction plus SymPy, like the `sympy` arm. Say so when you report `full`.
 
 ### Answer extraction
 
-The base prompt asks for `oxed{}`, but the system's RAG prompt doesn't. Without a box, Math-Verify grades the last
+The base prompt asks for `\boxed{}`, but the system's RAG prompt doesn't. Without a box, Math-Verify grades the last
 expression in the text, which is often not the answer: `2x/(x^2+1)` was read as `1).`, and `8π` as `8`. On calculus v1,
 17 of 27 `rag` answers were unboxed, and strict grading marked 7 correct answers wrong (66.7% strict, 92.6% by hand).
 
-[extract.py](extract.py) fixes this for grading only. For each attempt with no `oxed{}` in its graded text (and no
+[extract.py](extract.py) fixes this for grading only. For each attempt with no `\boxed{}` in its graded text (and no
 error or truncation), it asks `gemma3:4b` (temperature 0, prompt [prompts/extract_v1.txt](prompts/extract_v1.txt)) to copy
-the final answer the response states into `oxed{}`, or `oxed{NONE}` if it states none.
+the final answer the response states into `\boxed{}`, or `\boxed{NONE}` if it states none.
 `report --grading extracted` grades those attempts on the copy. Every other attempt keeps its strict grade.
 
 - **The extractor sees only the response:** not the gold answer, and not the question. In an earlier draft that showed the question,
@@ -253,7 +256,7 @@ the final answer the response states into `oxed{}`, or `oxed{NONE}` if it stat
 | Check | Result |
 | --- | --- |
 | Calculus v1 `rag` run, 17 unboxed answers, against hand grades | 17/17 agree; the run scores 25/27 (92.6%), the same as by hand. The response that declined to answer became `NONE`. |
-| Base MATH-500 answers with `oxed{}` unwrapped to plain text: 116 wrong originals | **0 turned correct.** The extractor never fixed a wrong answer. |
+| Base MATH-500 answers with `\boxed{}` unwrapped to plain text: 116 wrong originals | **0 turned correct.** The extractor never fixed a wrong answer. |
 | Same, 100 random correct originals | 92 kept. 8 lost: an intermediate value was picked, or a text answer (`Navin`, `(E)`) was dropped. |
 
 So the extracted score can **miss** correct answers but did not **invent** any: treat it as a slightly conservative
@@ -299,15 +302,13 @@ Published Gemma 3 4B scores (for calibration, not comparison):
 
 ## TODO
 
-**Runs:**
-- [ ] Re-run `base` at temperature 0 (1 seed) on MATH-500 and calculus, as the comparison point for `rag` and `full`. Keep the
+**Runs:** (results in [RESULTS.md](RESULTS.md))
+- [x] Re-run `base` at temperature 0 (1 seed) on MATH-500 and calculus, as the comparison point for `rag` and `full`. Keep the
       temperature 0.2 baseline above as its own result.
-- [ ] Run `rag` (1 seed) and `full` (3 seeds) on both sets, then `extract` every run and report with `--grading extracted`.
+- [x] Run `rag` (1 seed) and `full` (3 seeds) on both sets, then `extract` every run and report with `--grading extracted`.
       Check the routes for `full`.
-- [x] Calculus v1, `base` at temperature 0 (27/27) and `rag` (strict 66.7, extracted 92.6; the 2 real failures are lim-04,
-      misled by a retrieved chunk, and lim-06, which declined to answer after irrelevant retrieval).
-- [ ] Hand-check a sample of extracted `rag` grades on MATH-500. The validation above found no false positives, but
-      text answers (names, multiple-choice letters) are a known gap.
+- [x] Hand-check a sample of extracted `rag` grades on MATH-500 (40 sampled, all faithful; one known grader disagreement).
+- [ ] Re-run `full` on both sets once the system changes recommended in [RESULTS.md](RESULTS.md#recommendations-for-the-system-application-code) land.
 
 **Blocked on system code** (benchmark side ready; each item names what the system has to provide):
 - [ ] Optional API mode for `full`, posting to `POST /api/v1/questions` once the API (`dylan/backend-api-starter`) is merged.
@@ -324,4 +325,4 @@ Published Gemma 3 4B scores (for calibration, not comparison):
 - [ ] Optional arm E: base model, best-of-n majority vote with the same number of LLM calls as `full`, to test whether the system beats just
       spending more compute.
 - [ ] Optional: IntegralBench subset as a hard-integral stress test, and a second model (for example `qwen3:4b`) with `--model`.
-- [ ] Write up results in `benchmarking/RESULTS.md` once `full` runs.
+- [x] Write up results in [RESULTS.md](RESULTS.md).
