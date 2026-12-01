@@ -43,12 +43,18 @@ def summarize(ranks: list[int | None]) -> dict:
 
 
 def run_eval(questions: list[dict], search, top_k: int) -> list[dict]:
-    """search(query, top_k) -> list of hit dicts, as retrieve.get_documents returns."""
+    """search(query, top_k) -> list of hit dicts, as retrieve.get_documents returns.
+
+    A question may name its own "book"; then search(query, top_k, book) is called, so one file can
+    hold questions about several books. Questions without a book call search(query, top_k).
+    """
     results = []
     for q in questions:
-        hits = search(q["question"], top_k)
+        book = q.get("book")
+        hits = search(q["question"], top_k, book) if book else search(q["question"], top_k)
         results.append(
-            {"question": q["question"], "expect": q["expect"], "rank": first_rank(hits, q["expect"]), "hits": hits}
+            {"question": q["question"], "expect": q["expect"], "book": book,
+             "rank": first_rank(hits, q["expect"]), "hits": hits}
         )
     return results
 
@@ -103,14 +109,16 @@ def main() -> None:
 
     fields = parse_fields(args.fields)
     desc = describe_search(fields, args.match_type, args.demote, args.book)
+    if any(q.get("book") for q in questions):
+        desc += "; each question searches its own book"
 
     try:
         with get_client(args.es_url) as es:
             results = run_eval(
                 questions,
-                lambda query, k: get_documents(query, top_k=k, index=args.index, es=es,
-                                               fields=fields, match_type=args.match_type,
-                                               demote=args.demote, book=args.book),
+                lambda query, k, book=None: get_documents(query, top_k=k, index=args.index, es=es,
+                                                          fields=fields, match_type=args.match_type,
+                                                          demote=args.demote, book=book or args.book),
                 max(args.top_k, max(KS)),
             )
     except Exception as exc:
@@ -135,6 +143,14 @@ def main() -> None:
 
     s = summarize([r["rank"] for r in results])
     print(f"\nhit@1 {s['hit@1']}/{s['n']}   hit@3 {s['hit@3']}/{s['n']}   hit@5 {s['hit@5']}/{s['n']}   MRR {s['mrr']:.2f}")
+    by_book: dict[str, list] = {}
+    for r in results:
+        by_book.setdefault(r.get("book") or args.book or "all books", []).append(r["rank"])
+    if len(by_book) > 1:
+        print("\nby book:")
+        for name, ranks in by_book.items():
+            g = summarize(ranks)
+            print(f"  {name:<30} hit@1 {g['hit@1']}/{g['n']}   hit@3 {g['hit@3']}/{g['n']}   MRR {g['mrr']:.2f}")
 
     if args.save:
         os.makedirs(os.path.dirname(args.save) or ".", exist_ok=True)
