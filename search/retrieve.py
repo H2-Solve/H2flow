@@ -24,7 +24,7 @@ def parse_fields(spec: str | None) -> list[str] | None:
 
 # Chunks from these sections are lists of problems or terms: they match many words loosely
 # but explain nothing, so --demote can push them down the ranking.
-LOW_VALUE_SECTIONS = ("Exercises", "Glossary")
+LOW_VALUE_SECTIONS = ("Exercises", "Glossary", "Homework")  # Homework: how Introductory Statistics names them
 
 
 def build_query(query: str, fields: list[str] | None = None, match_type: str = "most_fields",
@@ -94,7 +94,7 @@ def main() -> None:
     ap.add_argument("--top-k", type=int, default=3)
     ap.add_argument("--fields", help='comma-separated, e.g. "text,section^3,title^2" (default: text only)')
     ap.add_argument("--match-type", default="most_fields", choices=["most_fields", "best_fields"])
-    ap.add_argument("--demote", type=float, help="multiply scores of Exercises/Glossary chunks by this (0 to 1)")
+    ap.add_argument("--demote", type=float, help="multiply scores of Exercises/Glossary/Homework chunks by this (0 to 1)")
     ap.add_argument("--book", help="only search one book, e.g. college-algebra-2e")
     add_connection_arguments(ap)
     args = ap.parse_args()

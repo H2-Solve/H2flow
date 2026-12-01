@@ -63,7 +63,7 @@ def describe_search(fields: list[str] | None, match_type: str, demote: float | N
                     book: str | None = None) -> str:
     base = "text only (match)" if not fields else f"{','.join(fields)} [{match_type}]"
     if demote is not None:
-        base = f"{base}, demote exercises/glossary x{demote}"
+        base = f"{base}, demote exercises/glossary/homework x{demote}"
     return base if not book else f"{base}, only {book}"
 
 
@@ -92,7 +92,7 @@ def main() -> None:
     ap.add_argument("--baseline", help="compare against ranks saved by an earlier --save")
     ap.add_argument("--fields", help='comma-separated, e.g. "text,section^3,title^2" (default: text only)')
     ap.add_argument("--match-type", default="most_fields", choices=["most_fields", "best_fields"])
-    ap.add_argument("--demote", type=float, help="multiply scores of Exercises/Glossary chunks by this (0 to 1)")
+    ap.add_argument("--demote", type=float, help="multiply scores of Exercises/Glossary/Homework chunks by this (0 to 1)")
     ap.add_argument("--book", help="only search this book, e.g. calculus-volume-1 (the questions are about one book)")
     add_connection_arguments(ap)
     args = ap.parse_args()
@@ -132,7 +132,7 @@ def main() -> None:
         if baseline:
             was = baseline.get(r["question"], "n/a")
             was_rank = was if isinstance(was, int) else None
-            line += f"{(_fmt_rank(was_rank) if r['question'] in baseline else 'n/a'):>5}  {_change(r['rank'], was_rank):7}"
+            line += f"{(_fmt_rank(was_rank) if r['question'] in baseline else 'n/a'):>5}  {(_change(r['rank'], was_rank) if r['question'] in baseline else ''):7}"
         print(line + r["question"])
     print()
     for r in results:
