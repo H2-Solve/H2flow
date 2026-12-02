@@ -7,3 +7,7 @@ __pycache__/
 eval/baseline*.json
 out.txt
 outline.txt
+
+# benchmarking
+benchmarking/.cache/
+benchmarking/results/raw/
