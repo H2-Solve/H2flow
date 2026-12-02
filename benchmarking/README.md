@@ -307,7 +307,7 @@ Published Gemma 3 4B scores (for calibration, not comparison):
       temperature 0.2 baseline above as its own result.
 - [x] Run `rag` (1 seed) and `full` (3 seeds) on both sets, then `extract` every run and report with `--grading extracted`.
       Check the routes for `full`.
-- [x] Hand-check a sample of extracted `rag` grades on MATH-500 (40 sampled, all faithful; one known grader disagreement).
+- [x] Hand-check a sample of extracted `rag` grades on MATH-500 (all 106 read: 102 faithful, 4 not; 3 correct answers graded wrong, none wrongly turned correct).
 - [ ] Re-run `full` on both sets once the system changes recommended in [RESULTS.md](RESULTS.md#recommendations-for-the-system-application-code) land.
 
 **Blocked on system code** (benchmark side ready; each item names what the system has to provide):
