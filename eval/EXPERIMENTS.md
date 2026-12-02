@@ -86,3 +86,5 @@ Each question searches its own book. Text-only default.
 
 - Remaining misses are mostly meaning gaps ("two unknowns" vs "variables", "three groups" vs ANOVA).
 - Statistics results are crowded by `Homework` exercise sets and back-of-book practice-test solutions.
+
+Demoting Exercises/Glossary/Homework: fixes one statistics question, loses four others, MRR 0.79 → 0.77. Keep it off.
