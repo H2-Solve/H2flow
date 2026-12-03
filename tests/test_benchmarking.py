@@ -256,10 +256,11 @@ def system_arm(fake_ollama, monkeypatch):
     pytest.importorskip("langchain_ollama")
     pytest.importorskip("elasticsearch")
     import RAG.main as rag_main
-    from benchmarking.arms import rag
+    from benchmarking.arms import full, rag
 
-    monkeypatch.setattr(rag, "check_index", lambda: {"index": "fake"})
-    monkeypatch.setattr(rag_main, "retrieve_documents", lambda query, top_k, index: DOCS[:top_k])
+    for module in (full, rag):
+        monkeypatch.setattr(module, "check_index", lambda: {"index": "fake"})
+    monkeypatch.setattr(rag_main, "retrieve_documents", lambda query, top_k, index, **options: DOCS[:top_k])
     options = {"temperature": 0.2, "num_ctx": 8192, "num_predict": 4096}
 
     def make(name):
@@ -309,7 +310,22 @@ def test_full_arm_returns_the_answer_with_the_systems_label(system_arm, answer, 
     solver_call, intent_call = FakeOllama.calls[-2:]
     assert solver_call["options"]["temperature"] == 0 and solver_call["options"]["seed"] == 2
     assert intent_call["format"] == "json"
+    assert "power rule: d/dx" in solver_call["messages"][0]["content"]
+    assert a.extra["retrieved"][0]["module_id"] == "m1"
     assert "SymPy" not in solver_call["messages"][0]["content"]
+
+
+def test_full_arm_reports_a_failed_search(system_arm, monkeypatch):
+    import RAG.main as rag_main
+    from benchmarking.datasets import Problem
+
+    def broken(*args, **kwargs):
+        raise ConnectionError("search is down")
+
+    arm, ctx = system_arm("full")
+    monkeypatch.setattr(rag_main, "retrieve_documents", broken)
+    a = arm.solve(Problem("d", "Find the derivative of x^3.", "3x^{2}"), 2, ctx)
+    assert a.route == "retrieval_error" and "search is down" in a.error and a.llm_calls == 0
 
 
 # ---------- answer extraction (grading aid for unboxed answers) ----------
@@ -447,6 +463,15 @@ def test_key_grading(key, gold, answer, constant, ok):
     meta = {"key": key, "plus_constant": constant}
     outcome = grade(gold, r"The answer is \boxed{" + answer + "}.", meta=meta)["outcome"]
     assert (outcome == "correct") == ok, outcome
+
+
+def test_key_grading_survives_an_integral_sympy_cannot_solve():
+    import sympy as sp
+    from benchmarking.key_grading import same_formula
+
+    x = sp.Symbol("x")
+    unsolved = sp.Integral(sp.tan(x) ** 2 * sp.sec(x) ** 11, x)
+    assert same_formula(sp.sin(x), unsolved, 1e-9, True) is False
 
 
 def test_key_grading_only_applies_to_sets_with_a_key():

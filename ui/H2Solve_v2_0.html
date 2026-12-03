@@ -672,7 +672,7 @@ function App() {
     // No timeout: gemma3:4b can take a minute or more on a CPU.
     setLoading(true);
     setDefaultResult('Working… (the base model can take a minute)');
-    setRagResult('Working… (solving, then checking with SymPy; this can take a few minutes)');
+    setRagResult('Working… (searching the textbooks, solving, then checking with SymPy; this can take a few minutes)');
     const basePromise = postJSON('/api/base', { question: trimmedPrompt, categories: selected })
       .then((data) => {
         setModelName(data.model || BASE_MODEL);
@@ -685,7 +685,7 @@ function App() {
       })
       .catch((err) => setDefaultResult(`Error: ${err.message}`));
 
-    const ragPromise = postJSON('/api/rag', { question: trimmedPrompt, categories: selected, top_k: 5 })
+    const ragPromise = postJSON('/api/rag', { question: trimmedPrompt, categories: selected })
       .then((data) => {
         setRagResult(
           data.answer +

@@ -1,11 +1,11 @@
 # H2flow
 
 H2flow answers calculus questions with step-by-step explanations based on OpenStax textbooks. The answers are checked with SymPy.
-A local LLM (Ollama, `gemma3:4b`) answers first, and its answer is always shown. SymPy then solves the problem separately.
-If both agree, the answer is labelled "verified". Related textbook passages from Elasticsearch are shown as sources.
+A local LLM (Ollama, `gemma3:4b`) gets the question and matching textbook passages, and its answer is always shown. SymPy then
+solves the problem separately. If both agree, the answer is labelled "verified". The passages are shown as sources.
 
 > **Experimental design.** This branch tries "solve first, check second". It is not on `main` and has not been agreed
-> with the application team. Textbook passages are no longer used to write the answer.
+> with the application team.
 
 > Parts that are not on `main` yet are marked *(not on main: `branch-name`)*.
 
@@ -13,8 +13,8 @@ If both agree, the answer is labelled "verified". Related textbook passages from
 
 ```text
 Frontend → FastAPI → answer service (RAG + verification)
-                         ├─ 1. Retrieval           Elasticsearch → sources to show (not used to answer)
-                         ├─ 2. Answer              LLM solves the question alone
+                         ├─ 1. Retrieval           Elasticsearch → 3 textbook passages, no exercise lists
+                         ├─ 2. Answer              LLM solves the question, told to ignore passages that don't help
                          ├─ 3. Intent extraction   LLM → JSON {operation, expression, variable, ...}
                          └─ 4. Check               SymPy solves the extracted problem and labels the answer
          ← answer + label + citations
@@ -61,7 +61,8 @@ Turns the OpenStax CNXML bundles (for example
   adding duplicates.
 - **Retrieval** (`retrieve.py`): `get_documents(query, top_k=5, ...)` returns
   `[{text, book_id, title, module_id, section, chapter, excerpt, score}]`. By default it runs a plain text match. Options:
-  weighted multi-field search (`fields`, `match_type`) and demoting Exercises/Glossary chunks (`demote`).
+  weighted multi-field search (`fields`, `match_type`) demoting Exercises/Glossary chunks (`demote`) and leaving them out
+  (`skip_low_value`).
 - **Evaluation** (`evaluate.py`, `eval/`): reports hit@1/3/5 and MRR for 27 tuning questions (`eval/questions.json`)
   and 9 holdout questions (`eval/holdout.json`). It can save a run and compare later runs against it. Results are in
   [`eval/EXPERIMENTS.md`](eval/EXPERIMENTS.md). `eval/benchmark_pr2.py` measures parse, index and query speed on a throwaway index.
@@ -84,9 +85,11 @@ Turns the OpenStax CNXML bundles (for example
 ### RAG (`RAG/main.py`)
 
 - `rag(query)`: retrieve → `format_context` → prompt → `gemma3:4b` (temperature 0).
-- `SOLVE_PROMPT` + `solver_llm` (temperature 0): the question alone, with the same prompt and limits as the benchmark's `base` arm.
-- `rag_with_verification(question)`: steps 2 to 4 above. It returns a `VerifiedAnswer` (`answer`, `label`, `verified`, and SymPy's
-  result and intent for logs). It makes one answer attempt and does not search Elasticsearch.
+- `get_passages(question)`: the 3 best chunks that are not exercise lists or glossaries.
+- `PASSAGES_PROMPT` + `solver_llm` (temperature 0): the question, the passages, then the question again. Without passages
+  `SOLVE_PROMPT` is used, the same prompt as the benchmark's `base` arm.
+- `rag_with_verification(question, documents=None)`: steps 1 to 4 above. It returns a `VerifiedAnswer` (`answer`, `label`, `verified`, and SymPy's
+  result and intent for logs). It makes one answer attempt. Pass `documents` to skip the search.
 
 ### Backend (`ui/connector.py`)
 
@@ -97,10 +100,10 @@ A FastAPI app for the page.
 - `POST /api/rag`: H2flow's answer.
 
   ```json
-  {"question": "Find the derivative of x^3 + 2x", "top_k": 5}
+  {"question": "Find the derivative of x^3 + 2x", "top_k": 3}
   ```
 
-  `question`: 1–4000 characters. `top_k`: 1–10 sources, default 5. The response:
+  `question`: 1–4000 characters. `top_k`: 1–5 passages, default 3. The response:
 
   ```json
   {
@@ -118,7 +121,7 @@ A FastAPI app for the page.
 
   | Problem | Result |
   | --- | --- |
-  | Elasticsearch is down | The answer is still returned, with `sources_available: false` (search gives up after 5 s) |
+  | Elasticsearch is down | The model answers without passages, with `sources_available: false` (search gives up after 5 s) |
   | SymPy fails or takes over 30 s | The answer is still returned, as `unchecked` |
   | Ollama is down or the model is missing | HTTP 503 |
   | Invalid input | HTTP 422 |
@@ -126,8 +129,8 @@ A FastAPI app for the page.
 ### Frontend (`ui/`)
 
 The standalone HTML page calls `ui/connector.py` for both the base-model result and
-the SymPy-checked result (`POST /api/rag`). The H2flow card displays related textbook
-source metadata and excerpts, and says "verified with SymPy" only when SymPy agrees.
+the SymPy-checked result (`POST /api/rag`). The H2flow card displays the textbook
+passages the model was given, and says "verified with SymPy" only when SymPy agrees.
 
 ## Setup
 
@@ -247,7 +250,8 @@ grader for both. It reports accuracy with confidence intervals, a paired per-pro
   and `full` (`rag_with_verification`, H2flow end to end). `rag` needs Elasticsearch and the index.
 - **Results:** H2flow on `main` scores below the raw model: 26.9% against 71.2% on MATH-500, and 66.7% against 100% on calculus v1,
   mostly because SymPy verification rejects correct answers when intent extraction is wrong. Details and recommended fixes are in
-  [benchmarking/RESULTS.md](benchmarking/RESULTS.md). The experimental design on this branch gives the same answers as the raw model.
+  [benchmarking/RESULTS.md](benchmarking/RESULTS.md). The experimental design on this branch
+  scores about the same as the raw model: 54.5% against 56.5% on `calculus_v2`. The passages did not raise accuracy.
 - **Datasets:** MATH-500 (general math, downloaded on first use), a starter calculus set written for this benchmark, with
   SymPy-computed answers, and `calculus_v2` (200 harder calculus problems from UGMathBench, downloaded on first use).
 - **Protocol:** 3 seeds at temperature 0.2. Answers are graded with Math-Verify, which is independent of the system's own
@@ -274,7 +278,6 @@ The design choices, full protocol, output formats and benchmark TODOs are in [be
 **Integration**
 - `rag_with_verification` (experimental) now answers first and uses SymPy only for a label. The page was tested by hand with the real model,
   with Elasticsearch on and off.
-- Decide with the application team whether textbook passages should help explain the finished answer.
 - The backend is for local use: any web page may call it, and there is no deployment config. `dylan/backend-api-starter` is an older demo
   API that is not used.
 
@@ -289,7 +292,7 @@ The design choices, full protocol, output formats and benchmark TODOs are in [be
 - On the holdout questions the right section comes first only 4 times out of 9 (MRR 0.51). The remaining misses depend on meaning
   rather than keywords ("dy/dx with x and y mixed" → implicit differentiation). The next step is hybrid search, combining
   embeddings with the current keyword search.
-- Tables in the textbook are skipped during parsing.
+- Tables are indexed as text (`[Table] x | y ; 1 | 4`); tables longer than 1,500 characters are cut and say how many rows were left out.
 
 **Project setup**
 - The dependencies are split between `requirements.txt` and `search/requirements.txt`.

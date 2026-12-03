@@ -96,6 +96,12 @@ function Start-Rag {
             $found = (Invoke-RestMethod "$esUrl/textbook-chunks/_count?q=book_id:$book" -TimeoutSec 5 -ErrorAction Stop).count
             if ($found -eq 0) { $missing += $book }
         }
+        # Indexes made before tables and symbols were indexed have no "books" list.
+        $mapping = (Invoke-RestMethod "$esUrl/textbook-chunks/_mapping" -TimeoutSec 5 -ErrorAction Stop).'textbook-chunks'
+        if ($mapping.mappings.properties.books.type -ne 'keyword') {
+            Write-Host 'The textbook index was made by an older version. It still works. SOURCES.md says how to rebuild it.' -ForegroundColor Yellow
+            $missing = @()  # adding books to it would mix the two versions
+        }
     }
     catch {
         # Only 404 means there is no textbook yet. After any other error, leave the index alone.

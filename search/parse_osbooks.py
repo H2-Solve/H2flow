@@ -57,8 +57,36 @@ def _unwrap_presentation(el: ET.Element) -> ET.Element:
 def _wrap(el: ET.Element, s: str) -> str:
     """Keep atomic identifiers/numbers bare; group compound MathML operands."""
     el = _unwrap_presentation(el)
-    atomic = _local(el.tag) in {"mi", "mn"} and _SIMPLE.fullmatch(s)
+    atomic = _local(el.tag) in {"mi", "mn", "mtext"} and _SIMPLE.fullmatch(s)  # mtext: log, x, m
     return s if atomic or _is_wrapped(s) else f"({s})"
+
+
+# Marks drawn over or under a base: x-bar, p-hat, vectors. Written as words so a search for
+# "x bar" or "p hat" finds them.
+_OVER_ACCENTS = {
+    "bar": set("\u00af\u203e\u2015\u02c9\u0304"),
+    "hat": set("^\u02c6\u0302"),
+    "tilde": set("~\u02dc\u223c\u0303"),
+    "vec": set("\u2192\u20d7\u27f6\u21c0"),
+    "dot": set("\u02d9\u0307"),
+}
+_UNDER_BARS = set("_\u2015\u0332\u00af\u203e\u02cd")
+
+
+def _accent_name(text: str) -> str | None:
+    for name, chars in _OVER_ACCENTS.items():
+        if text and all(ch in chars for ch in text):
+            return name
+    return None
+
+
+def _operator_base(el: ET.Element, s: str) -> str:
+    """Bare for operators such as lim and the sum sign; grouped like any operand otherwise."""
+    inner = _unwrap_presentation(el)
+    text = s.strip()
+    if _local(inner.tag) in {"mo", "mi", "mtext"} and text and " " not in text:
+        return text
+    return _wrap(el, s)
 
 
 def _is_frac(el: ET.Element) -> bool:
@@ -81,6 +109,8 @@ def _math_to_text(el: ET.Element) -> str:
         return "".join(el.itertext())
     if name == "mspace":
         return " "
+    if name == "mphantom":
+        return ""  # invisible: only reserves space, so it must not add text
     kids = _math_children(el)
     if name == "msup" and len(kids) == 2:
         exponent = kids[1].strip()
@@ -91,6 +121,52 @@ def _math_to_text(el: ET.Element) -> str:
         return f"{_wrap(el[0], kids[0])}_{_wrap(el[1], kids[1])}"
     if name == "msubsup" and len(kids) == 3:
         return f"{_wrap(el[0], kids[0])}_{_wrap(el[1], kids[1])}^{_wrap(el[2], kids[2])}"
+    if name == "mfenced":
+        # the brackets and separators are attributes, not children: (a,b)  [0,5)  |x|
+        opener = el.get("open", "(")
+        closer = el.get("close", ")")
+        seps = el.get("separators")
+        seps = "," if seps is None else seps.replace(" ", "")
+        body = ""
+        for i, kid in enumerate(kids):
+            if i and seps:
+                body += seps[min(i - 1, len(seps) - 1)]
+            body += kid
+        return f"{opener}{body}{closer}"
+    if name == "mover" and len(kids) == 2:
+        accent = _accent_name(kids[1].strip())
+        if accent:
+            return f"{accent}({kids[0]})"  # bar(x), hat(p), vec(v)
+        return f"{_operator_base(el[0], kids[0])}^{_wrap(el[1], kids[1])}"
+    if name == "munder" and len(kids) == 2:
+        if kids[1].strip() in _UNDER_BARS:
+            return f"underline({kids[0]})"
+        return f"{_operator_base(el[0], kids[0])}_{_wrap(el[1], kids[1])}"  # lim_(x->0)
+    if name == "munderover" and len(kids) == 3:
+        upper = _wrap(el[2], kids[2])
+        gap = " " if _SIMPLE.fullmatch(upper) else ""  # "^5 3^i", not "^53^i"
+        return f"{_operator_base(el[0], kids[0])}_{_wrap(el[1], kids[1])}^{upper}{gap}"
+    if name == "mmultiscripts" and kids:
+        tags = [_local(c.tag) for c in el]
+        split = tags.index("mprescripts") if "mprescripts" in tags else len(el)
+
+        def scripts(j: int, stop: int) -> str:  # one (subscript, superscript) pair
+            sub_text = kids[j].strip()
+            sup_text = kids[j + 1].strip() if j + 1 < stop else ""
+            return (f"_{_wrap(el[j], kids[j])}" if sub_text else "") + (
+                f"^{_wrap(el[j + 1], kids[j + 1])}" if sup_text else "")
+
+        post = "".join(scripts(j, split) for j in range(1, split, 2))
+        pre = "".join(scripts(j, len(el)) for j in range(split + 1, len(el), 2))
+        return f"{pre}{_wrap(el[0], kids[0])}{post}"  # _nC_r
+    if name == "menclose":
+        notation = (el.get("notation") or "").split()
+        inner = "".join(kids)
+        if "radical" in notation:
+            return f"sqrt({inner})"
+        if any("strike" in n for n in notation):
+            return f"cancel({inner})"
+        return inner  # boxes, circles, long division: keep the content
     if name == "mfrac" and len(kids) == 2:
         return f"{_wrap(el[0], kids[0])}/{_wrap(el[1], kids[1])}"
     if name == "msqrt":
@@ -130,6 +206,11 @@ _REF_WORDS = {"figure": "Figure", "table": "Table", "example": "Example",
 def _link_placeholder(link: ET.Element, refs: dict[str, str] | None) -> str:
     word = _REF_WORDS.get((refs or {}).get(link.get("target-id") or "", ""))
     return f"[{word}]" if word else ""
+
+
+def _group_text(s: str) -> str:
+    """Parenthesise inline sup/sub text unless it is a plain word or number."""
+    return s if _SIMPLE.fullmatch(s) or _is_wrapped(s) else f"({s})"
 
 
 class _MathText:
@@ -174,8 +255,17 @@ def _text_with_math(el: ET.Element, refs: dict[str, str] | None = None,
         return result
     result.append(el.text or "")
     for child in el:
-        if _local(child.tag) == "link" and not "".join(child.itertext()).strip():
+        kind = _local(child.tag)
+        if kind == "link" and not "".join(child.itertext()).strip():
             result.append(_link_placeholder(child, refs))
+        elif kind in {"sup", "sub"}:
+            inner = _text_with_math(child, refs).text  # ft<sup>3</sup> -> ft^3, H<sub>0</sub> -> H_0
+            if inner:
+                result.append(("^" if kind == "sup" else "_") + _group_text(inner))
+        elif kind == "footnote":
+            inner = _text_with_math(child, refs).text
+            if inner:
+                result.append(f"[Footnote: {inner}]")
         else:
             _text_with_math(child, refs, result)
         result.append(child.tail or "")
@@ -194,11 +284,77 @@ def _title_text(el: ET.Element, refs: dict[str, str] | None = None) -> str:
 
 
 _BLOCKS = {"para", "equation"}
-_SKIP = {"table", "media", "image", "newline", "colspec"}  # no usable text (tables: known gap)
+_SKIP = {"media", "image", "newline", "colspec"}  # no usable text
+_BLOCK_LIKE = _BLOCKS | {"table"}
 
 
 def _has_blocks(el: ET.Element) -> bool:
-    return any(_local(d.tag) in _BLOCKS for d in el.iter() if d is not el)
+    return any(_local(d.tag) in _BLOCK_LIKE for d in el.iter() if d is not el)
+
+
+def _table_rows(table: ET.Element) -> list[ET.Element]:
+    """Rows in document order (header first); rows of a nested table belong to that table."""
+    rows: list[ET.Element] = []
+
+    def walk(node: ET.Element) -> None:
+        for child in node:
+            kind = _local(child.tag)
+            if kind == "row":
+                rows.append(child)
+            elif kind in {"tgroup", "thead", "tbody", "tfoot"}:
+                walk(child)
+
+    walk(table)
+    return rows
+
+
+def _table_text(table: ET.Element, refs: dict[str, str] | None = None) -> tuple[str, list[EquationSpan]]:
+    """A table as one text block: "[Table] Title. x | y ; 1 | 1 ; 2 | 4".
+
+    Cells are separated by " | " and rows by " ; ". A table longer than MAX_CHARS is cut after
+    the last row that fits and says how many rows were left out.
+    """
+    text = ""
+    equations: list[EquationSpan] = []
+
+    def add(piece: str, eqs=()) -> None:
+        nonlocal text
+        offset = len(text)
+        text += piece
+        equations.extend(eq.shifted(offset) for eq in eqs)
+
+    rows: list[tuple[str, list[EquationSpan]]] = []
+    for row in _table_rows(table):
+        cells = [_block_text(c, refs) for c in row if _local(c.tag) == "entry"]
+        if not any(cell for cell, _ in cells):
+            continue
+        row_text, row_eqs = "", []
+        for i, (cell, eqs) in enumerate(cells):
+            row_text += " | " if i else ""
+            row_eqs.extend(eq.shifted(len(row_text)) for eq in eqs)
+            row_text += cell
+        rows.append((row_text, row_eqs))
+    if not rows:
+        return "", []
+
+    add("[Table]")
+    title_el = next((c for c in table if _local(c.tag) == "title"), None)
+    if title_el is not None:
+        title, eqs = _block_text(title_el, refs)
+        if title:
+            add(" ")
+            add(title, eqs)
+            add(".")
+    for shown, (row_text, row_eqs) in enumerate(rows):
+        separator = " ; " if shown else " "
+        # leave room for the "[+N more rows]" note unless this is the last row
+        limit = MAX_CHARS if shown == len(rows) - 1 else MAX_CHARS - 24
+        if shown and len(text) + len(separator) + len(row_text) > limit:
+            add(f" ; [+{len(rows) - shown} more rows]")
+            break
+        add(separator)
+        add(row_text, row_eqs)
+    return text, equations
 
 
 def _container_text(el: ET.Element, refs: dict[str, str] | None = None) -> tuple[str, list[EquationSpan]]:
@@ -221,7 +377,11 @@ def _container_text(el: ET.Element, refs: dict[str, str] | None = None) -> tuple
             name = _local(child.tag)
             if name in _SKIP:
                 continue
-            if name in _BLOCKS:
+            if name == "table":
+                text, eqs = _table_text(child, refs)
+                if text:
+                    parts.append((text, eqs))
+            elif name in _BLOCKS:
                 leaf(child)
             elif name == "title":
                 title, eqs = _block_text(child, refs)
@@ -305,6 +465,10 @@ def parse_cnxml_string(xml_str: str, module_id: str, book_id: str, source: str =
                 visit(child, _section_path(section, sec_title))
             elif name in {"para", "equation"}:
                 text, eqs = _block_text(child, refs)
+                if text:
+                    blocks.append((section, text, eqs))
+            elif name == "table":
+                text, eqs = _table_text(child, refs)
                 if text:
                     blocks.append((section, text, eqs))
             elif name == "figure":

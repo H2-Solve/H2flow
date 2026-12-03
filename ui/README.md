@@ -2,8 +2,7 @@
 
 H2 Solve is the web page for asking H2flow a math problem. It shows the plain model's answer next to H2flow's answer so you can compare them.
 
-**Experimental:** H2flow's answer now comes from the model alone, so both cards usually show the same answer. H2flow's card adds
-textbook sources, and says "verified with SymPy" when SymPy agrees.
+**Experimental:** for H2flow's answer, the model is also given textbook passages, shown as sources. H2flow's card says "verified with SymPy" when SymPy agrees.
 
 ## Files
 
@@ -31,5 +30,5 @@ Then open `ui/H2Solve_v2_0.html` in your browser. Run the command from the
 repository root; the connector also supports direct execution from any
 working directory as long as its dependencies are installed.
 
-The H2flow card calls `POST /api/rag`. It needs Ollama with `gemma3:4b`. Without Elasticsearch it still answers,
+The H2flow card calls `POST /api/rag`. It needs Ollama with `gemma3:4b`. Without Elasticsearch it answers without textbook passages,
 and says that textbook sources are unavailable.

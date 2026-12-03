@@ -42,6 +42,7 @@ def solve(intent, answer, **kwargs):
 
     return rag_module.rag_with_verification(
         "Find the derivative of x**2",
+        documents=[],
         intent_extractor=lambda question: intent,
         answer_generator=lambda prompt: answer,
         **kwargs,
@@ -70,18 +71,65 @@ def test_the_answer_is_always_returned_and_sympy_only_labels_it(intent, answer, 
     assert result.verified == (label == "verified")
 
 
-def test_the_model_is_not_shown_sympy_or_textbook_text(monkeypatch):
+def prompt_for(question, **kwargs):
     import RAG.main as rag_module
 
-    monkeypatch.setattr(rag_module, "get_documents", lambda *a, **k: pytest.fail("no retrieval expected"))
     prompts = []
     rag_module.rag_with_verification(
-        "Find {x}",
+        question,
         intent_extractor=lambda question: {"operation": "unsupported"},
         answer_generator=lambda prompt: prompts.append(prompt) or "answer",
+        **kwargs,
     )
+    assert len(prompts) == 1
+    return prompts[0]
 
-    assert prompts == ["Find {x}\n\nPlease reason step by step, and put your final answer within \\boxed{}.\n"]
+
+END = "\n\nPlease reason step by step, and put your final answer within \\boxed{}.\n"
+
+
+def test_the_model_is_given_the_passages(monkeypatch):
+    import RAG.main as rag_module
+
+    searches = []
+
+    def search(query, **options):
+        searches.append((query, options))
+        return [{"text": "The power rule.", "title": "Rules"}]
+
+    monkeypatch.setattr(rag_module, "retrieve_documents", search)
+    prompt = prompt_for("Differentiate x^2")
+
+    assert searches == [("Differentiate x^2", {"top_k": 3, "index": "textbook-chunks", "skip_low_value": True})]
+    assert "<passages>\nDocument 1:\nSource: Rules\nThe power rule.\n</passages>" in prompt
+    assert prompt.startswith("Differentiate x^2\n\n") and prompt.endswith(": Differentiate x^2" + END)
+    assert "ignore them" in prompt
+
+
+def test_given_passages_are_used_instead_of_searching(monkeypatch):
+    import RAG.main as rag_module
+
+    monkeypatch.setattr(rag_module, "get_documents", lambda *a, **k: pytest.fail("no search expected"))
+    assert "My passage." in prompt_for("q", documents=[{"text": "My passage."}])
+    assert prompt_for("Find {x}", documents=[]) == "Find {x}" + END  # same as the raw model
+
+
+def test_text_that_looks_like_a_placeholder_is_left_alone():
+    prompt = prompt_for("Find {passages} and \\1 {x}", documents=[{"text": "See {question} \\frac{1}{2}."}])
+    assert prompt.startswith("Find {passages} and \\1 {x}\n")
+    assert "See {question} \\frac{1}{2}." in prompt
+
+
+def test_a_failed_search_is_not_hidden():
+    import RAG.main as rag_module
+
+    def broken(*args, **kwargs):
+        raise ConnectionError("search is down")
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(rag_module, "retrieve_documents", broken)
+        with pytest.raises(ConnectionError):
+            prompt_for("q")
 
 
 def test_a_crashing_check_keeps_the_answer():
@@ -98,7 +146,7 @@ def test_a_failed_intent_call_keeps_the_answer():
     def bad_json(question):
         raise ValueError("bad JSON")
 
-    result = rag_module.rag_with_verification("q", intent_extractor=bad_json, answer_generator=lambda p: "answer")
+    result = rag_module.rag_with_verification("q", [], intent_extractor=bad_json, answer_generator=lambda p: "answer")
     assert result.answer == "answer" and result.label == "unchecked"
 
 

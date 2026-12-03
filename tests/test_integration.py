@@ -60,7 +60,7 @@ def test_the_answer_survives_a_search_outage(client, monkeypatch):
     assert data["verified"] is True and data["sources_available"] is False and data["citations"] == []
 
 
-def test_the_app_gives_the_same_answer_as_the_raw_model():
+def test_without_passages_the_app_gives_the_same_answer_as_the_raw_model():
     """At temperature 0 both get the same prompt, so both should find the same final answer."""
     from answer_check import boxed_answer
     from benchmarking.ollama_client import OllamaClient
@@ -70,7 +70,14 @@ def test_the_app_gives_the_same_answer_as_the_raw_model():
         "gemma3:4b", [{"role": "user", "content": rag.SOLVE_PROMPT.replace("{question}", question)}],
         {"temperature": 0, "num_ctx": 8192, "num_predict": 4096})
     strip = lambda text: boxed_answer(text).replace(" ", "")
-    assert strip(rag.rag_with_verification(question).answer) == strip(raw.content)
+    assert strip(rag.rag_with_verification(question, []).answer) == strip(raw.content)
+
+
+def test_the_passages_explain_instead_of_listing_exercises():
+    for question in ("Differentiate x^2 sin(x).", "Evaluate the limit of sin(x)/x as x goes to 0."):
+        passages = rag.get_passages(question)
+        assert len(passages) == 3
+        assert not any(name in p["section"] for p in passages for name in ("Exercises", "Glossary", "Homework"))
 
 
 def test_connector_status_and_base_answer(client):

@@ -28,15 +28,16 @@ def client():
 @pytest.fixture
 def pipeline(monkeypatch):
     """Fake sources and answer; change them through the returned dict."""
-    state = {"documents": [DOC], "result": VerifiedAnswer(r"Work. \boxed{2x}", "verified", truth="2*x"), "asked": []}
+    state = {"documents": [DOC], "result": VerifiedAnswer(r"Work. \boxed{2x}", "verified", truth="2*x"), "asked": [], "given": []}
 
     def find_sources(question, top_k):
         if isinstance(state["documents"], Exception):
             raise state["documents"]
         return state["documents"][:top_k]
 
-    def answer(question):
+    def answer(question, documents):
         state["asked"].append(question)
+        state["given"].append(documents)
         if isinstance(state["result"], Exception):
             raise state["result"]
         return state["result"]
@@ -53,6 +54,7 @@ def ask(client, **body):
 def test_answer_with_label_and_sources(client, pipeline):
     data = ask(client, question="  Differentiate x^2  ").json()
     assert pipeline["asked"] == ["Differentiate x^2"]
+    assert pipeline["given"] == [[DOC]]  # the sources shown are the passages the model got
     assert data["model"] == "gemma3:4b"
     assert data["answer"] == r"Work. \boxed{2x}" and data["final_latex"] == "2x"
     assert data["verified"] is True and data["label"] == "verified"
@@ -77,6 +79,7 @@ def test_a_search_outage_does_not_cost_the_answer(client, pipeline):
     assert response.status_code == 200 and data["verified"] is True
     assert data["citations"] == [] and data["sources_available"] is False
     assert "private" not in response.text
+    assert pipeline["given"] == [[]]
 
 
 def test_no_matching_sources_is_not_an_outage(client, pipeline):
@@ -132,20 +135,20 @@ def test_elasticsearch_not_answering_fails_fast(monkeypatch):
 def test_sources_use_the_search_settings(monkeypatch):
     seen = {}
 
-    def search(query, top_k, index, es):
-        seen.update(query=query, top_k=top_k, index=index)
+    def search(query, top_k, index, es, skip_low_value):
+        seen.update(query=query, top_k=top_k, index=index, skip_low_value=skip_low_value)
         return [DOC]
 
     monkeypatch.setenv("H2FLOW_ES_INDEX", "my-index")
     monkeypatch.setattr(rag, "retrieve_documents", search)
     assert services.find_sources("q", 3) == [DOC]
-    assert seen == {"query": "q", "top_k": 3, "index": "my-index"}
+    assert seen == {"query": "q", "top_k": 3, "index": "my-index", "skip_low_value": True}
 
 
 @pytest.mark.parametrize("payload", [
     {}, {"question": ""}, {"question": "   "}, {"question": "x" * 4001},
     {"question": 123}, {"question": "x", "top_k": 0},
-    {"question": "x", "top_k": 11},
+    {"question": "x", "top_k": 6},
 ])
 def test_invalid_input(client, payload):
     assert client.post("/api/rag", json=payload).status_code == 422

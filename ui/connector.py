@@ -7,7 +7,7 @@ Run from the repo root (it imports benchmarking/):
 Endpoints:
     GET  /api/model  {"model": "gemma3:4b"} if Ollama answers and the model is pulled, else 503
     POST /api/base   {"question": "..."} -> {"answer", "latency_s", "truncated"}, raw model, no retrieval
-    POST /api/rag    {"question": "...", "top_k": 5} -> H2flow's answer, SymPy label and textbook sources
+    POST /api/rag    {"question": "...", "top_k": 3} -> H2flow's answer, SymPy label and the textbook sources it was given
 """
 
 from __future__ import annotations
@@ -65,7 +65,7 @@ app.add_middleware(CORSMiddleware, allow_origins=[
 class Question(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
     categories: list[str] = []  # sent by the page, not used yet
-    top_k: int = Field(default=5, ge=1, le=10)  # how many textbook sources to look up
+    top_k: int = Field(default=rag.PASSAGES, ge=1, le=5)  # how many textbook passages the model gets
 
     @field_validator("question")
     @classmethod
@@ -103,23 +103,23 @@ def base_answer(body: Question) -> dict:
 
 
 def find_sources(question: str, top_k: int) -> list[dict]:
-    """Textbook chunks for a question. Fails fast, so a search outage doesn't delay the answer."""
+    """Textbook passages for a question. Fails fast, so a search outage doesn't delay the answer."""
     with get_client() as client:
-        return rag.get_documents(question, top_k=top_k,
-                                 es=client.options(request_timeout=SOURCES_TIMEOUT_S, max_retries=0))
+        return rag.get_passages(question, top_k=top_k,
+                                es=client.options(request_timeout=SOURCES_TIMEOUT_S, max_retries=0))
 
 
 @app.post("/api/rag")
 def rag_answer(body: Question) -> dict:
-    """The model answers, SymPy labels the answer, and related textbook sources are added."""
+    """The model answers with the textbook passages found, then SymPy labels the answer."""
     start = time.perf_counter()
     try:
         documents, available = find_sources(body.question, body.top_k), True
-    except Exception as exc:  # sources are extra; their failure must never cost the answer
+    except Exception as exc:  # without search, the model answers alone
         logger.warning("Textbook sources are unavailable: %s", exc.__class__.__name__)
         documents, available = [], False
     try:
-        result = rag.rag_with_verification(body.question)
+        result = rag.rag_with_verification(body.question, documents)
     except MODEL_ERRORS as exc:
         logger.warning("The model is unavailable: %r", exc)
         raise HTTPException(

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -36,8 +37,7 @@ Question:
     )
 ])
 
-# The answer comes from the model alone: no textbook context and no SymPy result in the prompt.
-# See benchmarking/RESULTS.md. Same prompt and limits as the benchmark's base arm.
+# Writes the answer shown to users. Same limits as the benchmark's base arm.
 solver_llm = ChatOllama(
     model="gemma3:4b",
     temperature=0,
@@ -46,7 +46,26 @@ solver_llm = ChatOllama(
     client_kwargs={"timeout": 300}
 )
 
+# How many textbook passages the answer may use
+PASSAGES = 3
+
+# Used when there are no passages. Same prompt as the benchmark's base arm.
 SOLVE_PROMPT = r"""{question}
+
+Please reason step by step, and put your final answer within \boxed{}.
+"""
+
+# The problem comes before and after the passages, so the model neither misses it nor mixes it up
+# with the passages. Chosen by testing several designs; see benchmarking/RESULTS.md.
+PASSAGES_PROMPT = r"""{question}
+
+Reference passages from calculus textbooks, found by an automatic search. They may be irrelevant: if they do not give a formula or method this problem needs, ignore them and do not mention them.
+
+<passages>
+{passages}
+</passages>
+
+Now solve the problem stated at the top: {question}
 
 Please reason step by step, and put your final answer within \boxed{}.
 """
@@ -66,14 +85,20 @@ class VerifiedAnswer:
         return self.label == "verified"
 
 
-def get_documents(query: str, top_k: int = 5, index: str | None = None, es=None) -> list[dict]:
+def get_documents(query: str, top_k: int = 5, index: str | None = None, es=None, **search_options) -> list[dict]:
     """Retrieve textbook chunks from Elasticsearch for a user question."""
     return retrieve_documents(
         query,
         top_k=top_k,
         index=index or os.environ.get("H2FLOW_ES_INDEX", "textbook-chunks"),
         **({"es": es} if es is not None else {}),
+        **search_options,
     )
+
+
+def get_passages(question: str, top_k: int = PASSAGES, es=None) -> list[dict]:
+    """The textbook chunks shown to the model: the best matches that are not exercise lists or glossaries."""
+    return get_documents(question, top_k=top_k, es=es, skip_low_value=True)
 
 
 def format_context(documents):
@@ -128,17 +153,30 @@ def rag(query: str, top_k: int = 5, index: str | None = None):
     return answer
 
 
+def build_solve_prompt(question: str, documents: list[dict]) -> str:
+    """The prompt that asks for the answer, with the passages if there are any."""
+    if not documents:
+        return SOLVE_PROMPT.replace("{question}", question)
+    # one pass, so braces typed in the question or found in a passage stay as they are
+    values = {"{question}": question, "{passages}": format_context(documents)}
+    return re.sub(r"\{question\}|\{passages\}", lambda m: values[m.group()], PASSAGES_PROMPT)
+
+
 def rag_with_verification(
     question: str,
+    documents: list[dict] | None = None,
     intent_extractor: Callable[[str], dict] = extract_math_intent,
     answer_generator: Callable[[Any], Any] | None = None,
     checker: Callable[[Any, str], Check] = check_answer,
 ) -> VerifiedAnswer:
-    """Solve first, check second. The model's answer is always returned; SymPy only labels it."""
-    # .replace, not .format: the prompt contains \boxed{}
-    response = (answer_generator or solver_llm.invoke)(
-        SOLVE_PROMPT.replace("{question}", question)
-    )
+    """Solve with textbook passages first, check second.
+
+    The model's answer is always returned; SymPy only labels it. Leave documents out to search for
+    passages here, or pass them in ([] answers without passages).
+    """
+    if documents is None:
+        documents = get_passages(question)
+    response = (answer_generator or solver_llm.invoke)(build_solve_prompt(question, documents))
     text = str(getattr(response, "content", response))
     metadata = getattr(response, "response_metadata", None) or {}
     if metadata.get("done_reason") == "length":

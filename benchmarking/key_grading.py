@@ -40,7 +40,8 @@ def _rounds_to(value, shown: str) -> bool:
 def _value(expr, point: str | None, symbols):
     v = sp.N(expr.subs({s: sp.Rational(point) + i * sp.Rational(1, 7) for i, s in enumerate(symbols)})
              if symbols else expr, 25)
-    if not v.is_number or v.has(sp.nan, sp.zoo, sp.oo):
+    # an integral SymPy leaves unsolved counts as a number but has no value
+    if v.has(sp.nan, sp.zoo, sp.oo) or not all(part.is_Number for part in v.as_real_imag()):
         raise ValueError("no value here")
     return v
 
