@@ -224,8 +224,8 @@ grader for both. It reports accuracy with confidence intervals, a paired per-pro
 - **Results:** H2flow currently scores below the raw model: 26.9% against 71.2% on MATH-500, and 66.7% against 100% on calculus v1,
   mostly because SymPy verification rejects correct answers when intent extraction is wrong. Details and recommended fixes are in
   [benchmarking/RESULTS.md](benchmarking/RESULTS.md).
-- **Datasets:** MATH-500 (general math, downloaded on first use) and a starter calculus set written for this benchmark, with
-  SymPy-computed answers.
+- **Datasets:** MATH-500 (general math, downloaded on first use), a starter calculus set written for this benchmark, with
+  SymPy-computed answers, and `calculus_v2` (200 harder calculus problems from UGMathBench, downloaded on first use).
 - **Protocol:** 3 seeds at temperature 0.2. Answers are graded with Math-Verify, which is independent of the system's own
   verification code. Each run saves a manifest recording the model digest, prompt, dataset hash and machine.
 
@@ -283,5 +283,6 @@ The design choices, full protocol, output formats and benchmark TODOs are in [be
   forces the model to agree with SymPy. See [benchmarking/RESULTS.md](benchmarking/RESULTS.md#recommendations-for-the-system-application-code).
   The benchmark's own TODOs are in [benchmarking/README.md](benchmarking/README.md#todo).
 - Raw-model baseline (gemma3:4b): 73.7% on MATH-500, in line with the published 75.6, and 100% on the 27-problem calculus starter set.
-  The calculus set needs harder problems before it can show whether the system helps. Details are in
-  [benchmarking/README.md](benchmarking/README.md#baseline-results).
+  On the harder `calculus_v2` the raw model scores 56.5% (unofficial, one seed). H2flow has not been run on it yet. Details are in
+  [benchmarking/README.md](benchmarking/README.md#baseline-results) and
+  [benchmarking/RESULTS.md](benchmarking/RESULTS.md#harder-calculus-calculus_v2).

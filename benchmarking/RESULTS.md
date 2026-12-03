@@ -9,6 +9,8 @@ Retrieval on its own (`rag`) also costs accuracy on MATH-500, about 7 points. Th
 
 **A redesign prototype closes the gap to the raw model.** Letting the model answer first, with SymPy only labelling the answer, scored 72.8% on MATH-500 (unofficial, one seed). That matches the raw model but does not clearly beat it. See [the prototype](#prototype-solve-first-check-second).
 
+**On harder calculus, the raw model scores 56.5%** (`calculus_v2`, 200 problems, unofficial). An experimental solve-first version of the application gives the same answers, and its `verified` label was right 29 times out of 29. H2flow as it is on `main` has not been run on this set. See [harder calculus](#harder-calculus-calculus_v2).
+
 These are measurements of the system code on `main` at `5fcc477` (`RAG/main.py`, `verification.py`). The harness ran that code unchanged; see [README.md](README.md#the-rag-and-full-arms).
 
 ## Headline numbers
@@ -28,7 +30,7 @@ For `full`, fixed and broken are decided by the majority of its 3 seeds. Strict 
 
 **How to read it**
 - **MATH-500 is mostly not calculus.** It tests whether H2flow's tools *hurt* on general problems, and they do.
-- **Calculus v1 is at ceiling for `base`.** The raw model solves all 27 problems, so this set can only show harm. Whether the system *helps* in its own domain is still unmeasured, and that needs `calculus_v2` (see [TODO](#next-steps)).
+- **Calculus v1 is at ceiling for `base`.** The raw model solves all 27 problems, so this set can only show harm. Whether the system *helps* in its own domain is still unmeasured: `full` has not been run on the harder [`calculus_v2`](#harder-calculus-calculus_v2).
 - **Gains and losses are one-sided.** `full` broke 19 times as many MATH-500 problems as it fixed (231 against 12), and it fixed nothing on calculus.
 
 ## Why `full` loses
@@ -169,6 +171,83 @@ Run folders: `proto-math500-solve_first`, `proto-{calculus,math500_subset100}-{b
 python -m benchmarking.run --arm solve_first --dataset math500 --temperature 0 --seeds 0
 ```
 
+## Harder calculus: `calculus_v2`
+
+**This is an unofficial result** (one seed, local code changes).
+
+**The raw model scores 113 of 200 (56.5%, CI 50–63), so this set leaves room to improve.** It scored 100% on calculus v1. The set is described in [README.md](README.md#calculus_v2).
+
+**H2flow as it is on `main` has not been run on this set.** What was run is an experimental version of the application, built on the prototype above: the model answers first with the `base` prompt, its answer is always returned, and SymPy only adds a label. Those application changes are local and not part of this branch.
+
+| | `base` | Experimental app |
+| --- | --- | --- |
+| Correct | 113 (56.5%) | 113 (56.5%) |
+| Cut off at the token limit | 5 | 5 |
+| Errors | 0 | 0 |
+| Average time per problem | 12.8 s | 14.0 s |
+
+**All 200 answers were identical word for word.** The experimental app therefore neither helps nor hurts accuracy. It adds a label, and about 1.2 s.
+
+On the older sets, the experimental app scored 27 of 27 on calculus v1 and 83% on the 100-problem MATH-500 sample (`full`: 66.7% and 31.7%). All 127 answers matched a fresh `base` run.
+
+### Labels
+
+| Label | Problems | Right |
+| --- | --- | --- |
+| `verified` | 29 | 29 (CI 88–100%) |
+| `disagree` | 110 | 58 (53%, CI 43–62) |
+| `unchecked` | 61 | 26 (43%, CI 31–55) |
+
+- **`verified` is reliable so far, but rare.** It covers 14.5% of the problems, and 16 of the 29 are differentiation.
+- **One `verified` label was luck.** In `ug-0115`, SymPy worked on a different question and its result still matched the answer. A wrong answer could be labelled the same way.
+- **`disagree` is not a useful warning.** The intent model often gives SymPy the wrong calculation, especially for word problems.
+- **SymPy should not override the model.** On the 110 disagreements, using SymPy's answer would fix about 7 and break about 56. Five of the 7 were found by the grader and 2 by hand (`ug-0603`, `ug-0608`).
+- **Why answers go `unchecked`:** 24 of the 61 were marked unsupported by intent extraction, 6 hit SymPy's time limit and 5 were cut off. The other 26 have various causes, mostly input SymPy could not read.
+
+### By topic
+
+Both arms score the same on every topic.
+
+| Topic | Correct | `verified` |
+| --- | --- | --- |
+| Limits and continuity | 8/10 | 3 |
+| Differentiation | 32/40 | 16 |
+| Sequences and series | 11/18 | 1 |
+| Parametric | 6/11 | 0 |
+| Integrals | 8/15 | 1 |
+| Applications of differentiation | 20/39 | 2 |
+| Applications of integration | 24/50 | 4 |
+| Techniques of integration | 3/10 | 2 |
+| Polar | 1/7 | 0 |
+
+Many wrong answers come from setting up a word problem wrongly, which a SymPy check cannot fix.
+
+### Grading check
+
+All answers marked wrong, and 40 of those marked right, were read (by Claude, not by a person). No wrong answer marked right was found among the 40.
+
+- **One grader mistake, now fixed:** `ug-0204` was marked wrong because the key writes *e* as a rounded decimal inside a huge power. The fix moved both arms from 112 to 113 and left the older `base` runs unchanged. The saved run files still hold the old grade, so report with `--regrade`.
+- **Five answers round correctly but show too few digits** for the grader: `ug-0658`, `ug-0691`, `ug-0784`, `ug-0986`, `ug-1007`. They stay wrong.
+- **One unclear sign:** `ug-0740` answered 122 and the key says −122. It stays wrong.
+
+Counting those six as right would give 119 of 200 (59.5%).
+
+**Wrong answers made on purpose:** 991 of 995 were rejected. The 4 accepted are off by 1 on numbers in the millions or billions.
+
+### Limits of this result
+
+- One seed, and the code was not committed when it ran (`3970fb8` with local changes).
+- Not every answer key was solved again. Some were checked while reading.
+- The problems are public, so the model may have seen them.
+- 29 `verified` answers are too few to promise the label is always right.
+- The experimental app's live web page was not tested.
+
+Run folders: `v2-base`, `v2-app-full`. Also `app-calculus-full` and `app-math500_subset100-full`. Same model, machine and settings as [the prototype](#prototype-solve-first-check-second) (Ollama 0.40.19, temperature 0, seed 0).
+
+```bash
+python -m benchmarking.run --arm base --dataset calculus_v2 --temperature 0 --seeds 0
+```
+
 ## Recommendations for the system (application code)
 
 Roughly ordered by expected gain. The prototype above tests items 1 and 2 together (the model answers alone and SymPy only labels). Items 3 to 5 are untested:
@@ -242,7 +321,8 @@ Replace `math500` with `calculus` for the calculus runs.
 
 ## Next steps
 
-- **`calculus_v2`.** About 200 harder Calculus I/II problems, so the system has room to show a gain. This is the only way to answer "does it help" in H2flow's own domain.
-- **Re-run `full` after the system fixes above,** on both sets, and compare against these runs.
+- **Run `full` from `main` on `calculus_v2`.** The set is ready and has room to show a gain. This answers "does it help" in H2flow's own domain.
+- **Repeat the `calculus_v2` runs with more seeds,** on committed code.
+- **Re-run `full` after the system fixes above,** on all three sets, and compare against these runs.
 - **An "unsupported" set** (non-math and conceptual questions) to check routing.
 - **Arm E (optional).** Best-of-n majority voting by the base model with the same number of calls as `full`, to test whether the system beats simply spending more compute.

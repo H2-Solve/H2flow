@@ -18,10 +18,12 @@ The first target is **`gemma3:4b`** (Ollama). Any Ollama model can be passed wit
 
 **Latest results** (`base`, `rag` and `full`, `gemma3:4b`): [RESULTS.md](RESULTS.md). On MATH-500, `base` 71.2%, `rag` 64.4%,
 `full` 26.9%; on calculus v1, 100%, 92.6% and 66.7%. The unofficial `solve_first` prototype scored 72.8% and 100%.
+On the harder `calculus_v2`, `base` scored 56.5% (unofficial, one seed); `full` has not been run on it.
 
 | Dataset | Size | Purpose |
 | --- | --- | --- |
 | `math500` | 500 | General math ([MATH-500](https://huggingface.co/datasets/HuggingFaceH4/MATH-500)); downloaded on first use into `.cache/` |
+| `calculus_v2` | 200 | Harder single-answer Calculus I/II from [UGMathBench](https://arxiv.org/abs/2501.13766); downloaded and built on first use into `.cache/` (GPL-3.0, so not committed) |
 | `calculus` | 27 (starter) | H2flow's domain: limits, derivatives, definite integrals, applications ([data/calculus_v1.jsonl](data/calculus_v1.jsonl)) |
 
 ## Baseline results
@@ -265,6 +267,20 @@ estimate. Report both numbers, and look at the report's `(+fixed / −lost)` cou
 extractor is dropping answers that strict grading happened to read correctly. Changing the prompt means
 adding `extract_v2.txt` and repeating this validation.
 
+### `calculus_v2`
+
+`data/build_calculus_v2.py` downloads a pinned version of UGMathBench's single-variable calculus file and builds the 200
+problems listed in `data/calculus_v2_ids.txt`. The chosen problems are text-only with one answer, balanced by topic, and leave out
+the 50 trial problems used to tune the grader (`data/calculus_v2_trial_ids.txt`). Problems read and rejected by hand are listed in
+`EXCLUDED`, with reasons.
+
+Its answer keys come from homework software, so many are rounded decimals. `key_grading.py` takes a second look at answers
+Math-Verify rejects, for this set only: the same formula written differently, a missing or extra constant when the problem is an indefinite
+integral, and correct rounding (not merely close). A short decimal key such as `0.2` counts as exact, and *e* or pi written to
+about 15 digits counts as the exact constant. The limits to know: the
+answer keys were not re-solved, the problems are public so the model may have seen them, and the WeBWorK origin of
+the problems (and any license that follows) is not confirmed.
+
 ### Adding a dataset or arm
 
 - **Dataset:** write a JSONL file with `id`, `problem`, `answer_latex` (no `$`), plus any metadata such as `topic` or `level`, which the report
@@ -318,10 +334,10 @@ Published Gemma 3 4B scores (for calibration, not comparison):
 **Benchmark side:**
 - [x] Run and commit the `base` baseline on MATH-500 and calculus (gemma3:4b, default protocol). See [Baseline results](#baseline-results).
 - [x] Hand-check about 50 graded attempts for that baseline (protocol step 4).
-- [ ] **Priority:** the base model scores 100% on calculus v1, so the set can't show improvement. Grow it from 27 to about 200 problems, weighted
-      toward harder items (multi-step integration, integration by parts and substitution, series, related rates, optimization). Write it as
-      `calculus_v2` so v1 results stay comparable. Keep the problems Calculus I/II, written for the benchmark, with `expected_operation`
-      labels. Add full intent labels (expression, bounds) to score intent extraction beyond the operation.
+- [x] Add a harder calculus set, since the base model scores 100% on calculus v1. `calculus_v2` has 200 problems taken from UGMathBench
+      instead of written for the benchmark. `base` scores 56.5% on it.
+- [ ] Run `full` from `main` on `calculus_v2`, and repeat `base` with more seeds.
+- [ ] Add intent labels (operation, expression, bounds) to `calculus_v2`, to score intent extraction on its own.
 - [ ] Add a small "unsupported" set (non-math and conceptual questions) to check the system routes them away from SymPy.
 - [ ] Optional arm E: base model, best-of-n majority vote with the same number of LLM calls as `full`, to test whether the system beats just
       spending more compute.

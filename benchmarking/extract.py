@@ -100,7 +100,7 @@ def extracted_grade(row: dict, records: dict | None) -> dict:
         return {**strict, "source": "missing"}
     if _NONE.search(rec["reply"]):
         return {"outcome": "extraction_failure", "extracted": None, "source": "extractor"}
-    g = grade(row["gold"], latexify(rec["reply"]))
+    g = grade(row["gold"], latexify(rec["reply"]), meta=row.get("meta"))
     return {**g, "source": "extractor"}
 
 

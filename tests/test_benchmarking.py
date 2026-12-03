@@ -461,3 +461,56 @@ def test_solve_first_compares_solutions_in_any_order(answer, label):
 
     intent = {"operation": "solve", "expression": "x**2 - 5*x + 6", "variable": "x"}
     assert check_answer(intent, answer)["label"] == label
+
+
+# ---------- calculus_v2 ----------
+
+@pytest.mark.parametrize("key, gold, answer, constant, ok", [
+    ("49.3333", "49.3333", r"\frac{148}{3}", False, True),
+    ("49.3333", "49.3333", "49.33", False, True),
+    ("49.3333", "49.3333", "49.3", False, False),              # too few digits
+    ("0.12345678", "0.12345678", "0.12345078", False, False),  # close is not enough
+    ("95.1332", "95.1332", "94.83", False, False),
+    ("0.2", "0.2", "0.24", False, False),                      # a short decimal is exact
+    ("3.10812E+7", "31081200.0", "31081205", False, True),
+    ("8103.08*(x-1)", "8103.08 x - 8103.08", "e^9(x-1)", False, True),
+    ("8103.08*(x-1)", "8103.08 x - 8103.08", "e^{8.99}(x-1)", False, False),
+    ("t^2+1", "t^{2} + 1", "s(t) = t^2 + 1", False, True),
+    ("t^2+1", "t^{2} + 1", "s(t) = t^2 + 2", False, False),
+    ("(1/8)*arctan((x+5)/8)", r"\frac{\arctan{\left(\frac{x}{8} + \frac{5}{8} \right)}}{8}",
+     r"\frac{1}{8}\arctan\left(\frac{x+5}{8}\right)+C", True, True),
+    ("x^2", "x^{2}", "x^2 + 7 + C", True, True),
+    ("x^2", "x^{2}", "x^3 + C", True, False),
+    ("x^2", "x^{2}", "x^2 + 7", False, False),
+    ("2.71828182845905^{cosh(8*x)}", r"{2.71828182845905}^{\cosh{\left(8 x \right)}}",  # e written as a decimal
+     r"e^{\cosh(8x)}", False, True),
+    ("2.71828182845905^{cosh(8*x)}", r"{2.71828182845905}^{\cosh{\left(8 x \right)}}",
+     r"e^{\cosh(8x)} \sinh(8x)", False, False),
+    ("2.71828^{cosh(8*x)}", r"{2.71828}^{\cosh{\left(8 x \right)}}", r"e^{\cosh(8x)}", False, False),  # only a full-precision e
+])
+def test_key_grading(key, gold, answer, constant, ok):
+    meta = {"key": key, "plus_constant": constant}
+    outcome = grade(gold, r"The answer is \boxed{" + answer + "}.", meta=meta)["outcome"]
+    assert (outcome == "correct") == ok, outcome
+
+
+def test_key_grading_only_applies_to_sets_with_a_key():
+    assert grade("49.3333", r"\boxed{\frac{148}{3}}", meta={"topic": "x"})["outcome"] == "wrong_answer"
+
+
+def test_calculus_v2_rows_are_filtered():
+    from benchmarking.data.build_calculus_v2 import IDS, TRIAL_IDS, read_ids, to_row
+
+    def row(problem, key, kind="NV", n="0001"):
+        return to_row({"id": "Calculus_-_single_variable_" + n, "topic": "t", "level": "2", "problem_v1": problem,
+                       "answer_v1": [key], "answer_type_v1": [kind]})
+
+    assert row("Find it. [ANS]", "133/240")["answer_latex"] == r"\frac{133}{240}"
+    assert row(r"$\int 2x\,dx=$ [ANS] $+C$", "x^2", "EX")["plus_constant"]
+    assert row("Use the graph. [ANS]", "2") is None
+    assert row("Find it. [ANS] and [ANS]", "2") is None
+    assert row("Find it. [ANS]", "log(x)", "EX") is None
+    assert row("Find it. [ANS]", "DNE") is None
+    assert row("Find it. [ANS]", "2", n="0860") is None  # excluded by hand
+    ids, trial = read_ids(IDS), read_ids(TRIAL_IDS)
+    assert len(ids) == len(set(ids)) == 200 and len(trial) == 50 and not set(ids) & set(trial)

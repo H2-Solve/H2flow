@@ -86,7 +86,7 @@ def _done_keys(path: Path) -> set[tuple[str, int]]:
 def parse_args(argv=None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--arm", default="base", help="base | sympy | rag | full")
-    ap.add_argument("--dataset", default="math500", help="math500 | calculus | path/to/set.jsonl")
+    ap.add_argument("--dataset", default="math500", help="math500 | calculus | calculus_v2 | path/to/set.jsonl")
     ap.add_argument("--model", default=DEFAULTS["model"])
     ap.add_argument("--seeds", type=int, nargs="+", default=DEFAULTS["seeds"])
     ap.add_argument("--temperature", type=float, default=DEFAULTS["temperature"])
@@ -182,7 +182,7 @@ def main(argv=None) -> None:
                     continue
                 attempt = arm.solve(p, seed, ctx).to_dict()
                 g = grade(p.answer_latex, attempt["final_text"], truncated=attempt["truncated"],
-                          error=attempt["error"])
+                          error=attempt["error"], meta=p.meta)
                 correct += g["outcome"] == "correct"
                 row = {"problem_id": p.id, "seed": seed, "meta": p.meta, "gold": p.answer_latex,
                        **attempt, **g}

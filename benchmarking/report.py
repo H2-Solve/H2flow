@@ -35,7 +35,8 @@ def load_run(run_dir: Path, regrade: bool = False, grading: str = "strict") -> d
         rows = [json.loads(line) for line in f if line.strip()]
     if regrade:
         for r in rows:
-            r.update(grade(r["gold"], r["final_text"], truncated=r["truncated"], error=r["error"]))
+            r.update(grade(r["gold"], r["final_text"], truncated=r["truncated"], error=r["error"],
+                           meta=r.get("meta")))
     ext = load_extractions(run_dir)
     records = ext[1] if ext else None
     sources = Counter()
