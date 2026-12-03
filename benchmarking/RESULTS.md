@@ -108,7 +108,7 @@ These two patterns go with the loss. Neither has been tested as its cause.
 
 ## Prototype: solve first, check second
 
-**This is an unofficial result.** It tests a redesign. H2flow itself is unchanged.
+**This is an unofficial result.** It tests a redesign as a separate benchmark arm. The application code was not changed for this run.
 
 **Returning the model's own answer brings accuracy back to about the raw model's level.** On MATH-500 the prototype (`solve_first`) scored 72.8%, against 26.9% for `full`. It does not clearly beat the raw model (71.2%).
 
@@ -177,7 +177,7 @@ python -m benchmarking.run --arm solve_first --dataset math500 --temperature 0 -
 
 **The raw model scores 113 of 200 (56.5%, CI 50–63), so this set leaves room to improve.** It scored 100% on calculus v1. The set is described in [README.md](README.md#calculus_v2).
 
-**H2flow as it is on `main` has not been run on this set.** What was run is an experimental version of the application, built on the prototype above: the model answers first with the `base` prompt, its answer is always returned, and SymPy only adds a label. Those application changes are local and not part of this branch.
+**H2flow as it is on `main` has not been run on this set.** What was run is an experimental version of the application, built on the prototype above: the model answers first with the `base` prompt, its answer is always returned, and SymPy only adds a label. The application changes were uncommitted when it ran and are not on `main`; they are committed for discussion with the application team, who have not agreed to them yet.
 
 | | `base` | Experimental app |
 | --- | --- | --- |
@@ -248,9 +248,15 @@ Run folders: `v2-base`, `v2-app-full`. Also `app-calculus-full` and `app-math500
 python -m benchmarking.run --arm base --dataset calculus_v2 --temperature 0 --seeds 0
 ```
 
+```bash
+python -m benchmarking.run --arm full --dataset calculus_v2 --temperature 0 --seeds 0
+```
+
+The second command needs the experimental application code.
+
 ## Recommendations for the system (application code)
 
-Roughly ordered by expected gain. The prototype above tests items 1 and 2 together (the model answers alone and SymPy only labels). Items 3 to 5 are untested:
+Roughly ordered by expected gain. The prototype and the experimental app test items 1 and 2 together (the model answers alone and SymPy only labels). The experimental app also includes item 3, but its effect was not measured alone. Items 4 and 5 are untested:
 
 1. **Don't discard the model's answer when verification fails.** Return it, without claiming it is verified (roughly +24 points on MATH-500 if this is the only change, estimated above).
 2. **Don't make the prompt force the SymPy answer.** When the model's own work disagrees with SymPy, treat that as evidence the intent may be wrong, not as a reason to rewrite the steps. This should reduce the verified-but-wrong answers.
@@ -317,7 +323,8 @@ python -m benchmarking.extract <base run> <rag run> <full run>
 python -m benchmarking.report <base run> <rag run> <full run> --grading extracted
 ```
 
-Replace `math500` with `calculus` for the calculus runs.
+Replace `math500` with `calculus` for the calculus runs. These commands need the code listed in the table above: with the experimental
+application, `full` runs the new design and gives different results.
 
 ## Next steps
 

@@ -64,7 +64,11 @@ def solve_with_sympy(intent: dict):
 
     var = sp.Symbol(var_str)
     local_vars = {var_str: var}
-    expr = safe_parse(expr_str, local_vars)
+    if op == "solve" and expr_str.count("=") == 1 and not any(s in expr_str for s in ("<=", ">=", "!=")):
+        left, right = expr_str.split("=")  # solve wants an expression equal to 0
+        expr = safe_parse(left, local_vars) - safe_parse(right, local_vars)
+    else:
+        expr = safe_parse(expr_str, local_vars)
 
     if op == "derivative":
         order = int(intent.get("order") or 1)

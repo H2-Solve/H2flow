@@ -9,7 +9,7 @@ Run from the repo root (it imports benchmarking/):
 Endpoints:
     GET  /api/model  {"model": "gemma3:4b"} if Ollama answers and the model is pulled, else 503
     POST /api/base   {"question": "..."} -> {"answer", "latency_s", "truncated"}, raw model, no retrieval
-    POST /api/rag    {"question": "...", "top_k": 5} -> RAG answer, "verified" flag and citations
+    POST /api/rag    {"question": "...", "top_k": 5} -> answer, "verified" flag and citations
 """
 
 from __future__ import annotations
@@ -29,17 +29,10 @@ if str(REPO_ROOT) not in sys.path:
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-import sympy as sp
 
+from answer_check import boxed_answer
 from benchmarking.ollama_client import OllamaClient, OllamaError, default_host
-from RAG.main import (
-    build_prompt,
-    format_context,
-    generate_answer,
-    get_documents,
-    rag_with_verification,
-)
-from verification import extract_final_answer_from_response, safe_parse
+from RAG.main import get_documents, rag_with_verification
 
 # On Windows "localhost" tries IPv6 first and Ollama listens on IPv4 only,
 # which adds ~2 s to every call, so default to 127.0.0.1.
@@ -65,34 +58,6 @@ class Question(BaseModel):
     top_k: int = Field(default=5, ge=1, le=10)
 
 
-def boxed_latex(text: str) -> str | None:
-    """Contents of the last \\boxed{...}, matching nested braces. Already LaTeX."""
-    start = text.rfind("\\boxed{")
-    if start == -1:
-        return None
-    begin = start + len("\\boxed{")
-    depth = 1
-    for i in range(begin, len(text)):
-        if text[i] == "{":
-            depth += 1
-        elif text[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return text[begin:i].strip() or None
-    return None
-
-
-def final_answer_latex(text: str) -> str | None:
-    """The FINAL_ANSWER line is SymPy syntax (e.g. 2*x**3/3); convert it to LaTeX."""
-    answer = extract_final_answer_from_response(text)
-    if not answer:
-        return None
-    try:
-        return sp.latex(safe_parse(answer))
-    except Exception:  # an unparseable answer just means no answer box
-        return None
-
-
 @app.get("/api/model")
 def model_status() -> dict:
     try:
@@ -114,7 +79,7 @@ def base_answer(body: Question) -> dict:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {
         "answer": res.content,
-        "final_latex": boxed_latex(res.content),
+        "final_latex": boxed_answer(res.content),
         "latency_s": round(res.latency_s, 1),
         "truncated": res.truncated,
     }
@@ -122,29 +87,16 @@ def base_answer(body: Question) -> dict:
 
 @app.post("/api/rag")
 def rag_answer(body: Question) -> dict:
-    """Return a verified, textbook-grounded answer with source metadata."""
+    """Return the model's answer, whether SymPy verified it, and related textbook sources."""
     import time
 
     start = time.perf_counter()
     question = body.question.strip()
-    verified = True
     try:
-        documents = get_documents(question, top_k=body.top_k)
-        try:
-            answer = rag_with_verification(question, top_k=body.top_k, documents=documents)
-        except ValueError as exc:
-            if "Unable to verify" not in str(exc):
-                raise
-            # Verification can fail even when the answer is right (e.g. the intent
-            # model garbles the formula SymPy checks against), and the pipeline
-            # discards its answer, so generate a plain RAG answer and flag it.
-            verified = False
-            response = generate_answer(build_prompt(question, format_context(documents)))
-            answer = str(getattr(response, "content", response))
+        documents = get_documents(question, top_k=body.top_k)  # shown as sources, not used to answer
+        result = rag_with_verification(question)
     except OllamaError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     citations = [
         {
@@ -158,9 +110,9 @@ def rag_answer(body: Question) -> dict:
         for document in documents
     ]
     return {
-        "answer": answer,
-        "verified": verified,
-        "final_latex": final_answer_latex(answer) or boxed_latex(answer),
+        "answer": result.answer,
+        "verified": result.verified,
+        "final_latex": boxed_answer(result.answer),
         "citations": citations,
         "latency_s": round(time.perf_counter() - start, 1),
         "model": MODEL,

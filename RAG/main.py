@@ -1,18 +1,15 @@
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
 from typing import Any, Callable
 
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_ollama import ChatOllama
 
+from answer_check import Check, check_answer
 from search.retrieve import get_documents as retrieve_documents
-from verification import (
-    answers_are_equivalent,
-    extract_final_answer_from_response,
-    extract_math_intent,
-    solve_with_sympy,
-)
+from verification import extract_math_intent
 
 llm = ChatOllama(
     model="gemma3:4b",
@@ -39,42 +36,32 @@ Question:
     )
 ])
 
-# TODO: Maybe use solver_llm and verification_prompt to implement RAG with verification
-# LLM for generating the step-by-step RAG explanation
+# The answer comes from the model alone: no textbook context and no SymPy result in the prompt.
+# See benchmarking/RESULTS.md. Same prompt and limits as the benchmark's base arm.
 solver_llm = ChatOllama(
     model="gemma3:4b",
-    temperature=0.2 # Slight temperature allows variation on retry attempts
+    temperature=0,
+    num_ctx=8192,
+    num_predict=4096
 )
 
-verification_prompt = ChatPromptTemplate.from_messages([
-    (
-        "system",
-        """
-        You are a specialized math question-answering assistant.
-        Use the provided textbook context to explain step-by-step how to solve the user's question.
-        For each step, shortly (1-2 sentences) explain your reasoning using relevant formulas from the context.
+SOLVE_PROMPT = r"""{question}
 
-        CRITICAL INSTRUCTION:
-        The verified ground-truth mathematical answer to this problem is:
-        {ground_truth}
+Please reason step by step, and put your final answer within \boxed{}.
+"""
 
-        Your step-by-step work MUST lead to this exact result.
-        At the very end of your response, on a new line, write ONLY:
-        FINAL_ANSWER: <your final expression in Python/SymPy syntax>
-        {retry_feedback}
-        """
-    ),
-    (
-        "human",
-        """
-        Context:
-        {context}
 
-        Question:
-        {question}
-        """
-    )
-])
+@dataclass
+class VerifiedAnswer:
+    answer: str
+    label: str                 # verified | disagree | unchecked (see answer_check.py)
+    truth: str | None = None   # SymPy's answer, for logs
+    reason: str | None = None  # why it is unchecked
+    intent: dict | None = None
+
+    @property
+    def verified(self) -> bool:
+        return self.label == "verified"
 
 
 def get_documents(query: str, top_k: int = 5, index: str | None = None) -> list[dict]:
@@ -140,54 +127,29 @@ def rag(query: str, top_k: int = 5, index: str | None = None):
 
 def rag_with_verification(
     question: str,
-    max_retries: int = 3,
-    top_k: int = 5,
-    index: str | None = None,
-    documents: list[dict] | None = None,
     intent_extractor: Callable[[str], dict] = extract_math_intent,
     answer_generator: Callable[[Any], Any] | None = None,
-) -> str:
-    """Generate a textbook-grounded answer and retry until SymPy verifies it."""
-    if max_retries < 1:
-        raise ValueError("max_retries must be at least 1")
-
-    retrieved_documents = documents if documents is not None else get_documents(
-        question, top_k=top_k, index=index
+    checker: Callable[[Any, str], Check] = check_answer,
+) -> VerifiedAnswer:
+    """Solve first, check second. The model's answer is always returned; SymPy only labels it."""
+    # .replace, not .format: the prompt contains \boxed{}
+    response = (answer_generator or solver_llm.invoke)(
+        SOLVE_PROMPT.replace("{question}", question)
     )
-    context = format_context(retrieved_documents)
-    intent = intent_extractor(question)
-    truth = solve_with_sympy(intent)
+    text = str(getattr(response, "content", response))
+    metadata = getattr(response, "response_metadata", None) or {}
+    if metadata.get("done_reason") == "length":
+        return VerifiedAnswer(text, "unchecked", reason="the answer was cut off")
 
-    if truth is None:
-        response = (answer_generator or generate_answer)(
-            build_prompt(question, context)
-        )
-        return str(getattr(response, "content", response))
-
-    ground_truth = str(truth)
-    feedback = ""
-    for _ in range(max_retries):
-        response = (answer_generator or solver_llm.invoke)(
-            verification_prompt.format(
-                context=context,
-                question=question,
-                ground_truth=ground_truth,
-                retry_feedback=feedback,
-            )
-        )
-        text = str(getattr(response, "content", response))
-        answer = extract_final_answer_from_response(text)
-        variable = intent.get("variable") or "x"
-        if answers_are_equivalent(truth, answer, variable):
-            return text
-        feedback = (
-            "\nPrevious attempt was not verified. "
-            f"Expected an expression equivalent to {ground_truth}. "
-            "Recheck the algebra and output a new FINAL_ANSWER."
-        )
-
-    raise ValueError(
-        f"Unable to verify generated answer after {max_retries} attempts"
+    intent = None
+    try:
+        intent = intent_extractor(question)
+        check = checker(intent, text)
+    except Exception as exc:  # the check must never cost the user the answer
+        check = Check("unchecked", reason=f"{exc.__class__.__name__}: {exc}")
+    return VerifiedAnswer(
+        text, check.label, check.truth, check.reason,
+        intent if isinstance(intent, dict) else None,
     )
 
 

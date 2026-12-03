@@ -295,17 +295,6 @@
   }
   .no-sources { margin-top: 14px; font-size: 0.8rem; color: var(--text-faint); font-style: italic; }
 
-  .not-verified {
-    margin-top: 10px;
-    padding: 8px 12px;
-    font-size: 0.8rem;
-    line-height: 1.45;
-    color: var(--gold);
-    background: var(--gold-soft);
-    border: 1px solid rgba(216, 180, 92, 0.35);
-    border-radius: var(--radius-sm);
-  }
-
   .final-answer {
     margin-top: 12px;
     padding: 10px 14px;
@@ -556,7 +545,7 @@ function MathText({ text }) {
   return <div ref={ref} className="result-body" />;
 }
 
-function FinalAnswer({ latex, verified = true }) {
+function FinalAnswer({ latex, verified = false }) {
   const ref = useRef(null);
   useEffect(() => {
     if (window.katex) {
@@ -567,7 +556,7 @@ function FinalAnswer({ latex, verified = true }) {
   }, [latex]);
   return (
     <div className="final-answer">
-      <span className="final-answer-label">{verified ? 'Final answer' : 'Final answer (not verified)'}</span>
+      <span className="final-answer-label">{verified ? 'Final answer (verified with SymPy)' : 'Final answer'}</span>
       <div ref={ref} className="final-answer-math" />
     </div>
   );
@@ -600,14 +589,13 @@ function Sources({ citations }) {
   );
 }
 
-// `notice` goes above the answer; `footer` (e.g. the RAG sources) below the final-answer box.
-function ResultBody({ text, latex, verified = true, notice, footer }) {
+// `footer` (e.g. the RAG sources) goes below the final-answer box.
+function ResultBody({ text, latex, verified = false, footer }) {
   if (!text) {
     return <div className="result-body empty">Results will appear here after you press Calculate.</div>;
   }
   return (
     <>
-      {notice}
       <MathText text={text} />
       {latex && <FinalAnswer latex={latex} verified={verified} />}
       {footer}
@@ -624,7 +612,7 @@ function App() {
   const [defaultLatex, setDefaultLatex] = useState('');
   const [ragLatex, setRagLatex] = useState('');
   const [ragSources, setRagSources] = useState(null); // citations array once an answer arrives
-  const [ragVerified, setRagVerified] = useState(true);
+  const [ragVerified, setRagVerified] = useState(false);
   const [loading, setLoading] = useState(false);
 
   // 'checking' until the status request settles, then the model name, or null if unreachable.
@@ -670,7 +658,7 @@ function App() {
     setDefaultLatex('');
     setRagLatex('');
     setRagSources(null);
-    setRagVerified(true);
+    setRagVerified(false);
 
     if (!trimmedPrompt) {
       setDefaultResult('Enter a problem above, then press Calculate.');
@@ -700,13 +688,9 @@ function App() {
       top_k: 5,
     })
       .then((data) => {
-        // The FINAL_ANSWER line is SymPy syntax; the answer box shows it as LaTeX instead.
-        const answer = data.final_latex
-          ? data.answer.replace(/^\s*FINAL_ANSWER:.*$/im, '').trimEnd()
-          : data.answer;
-        setRagResult(`${answer}\n\n— ${data.latency_s}s`);
+        setRagResult(`${data.answer}\n\n— ${data.latency_s}s`);
         setRagLatex(data.final_latex || '');
-        setRagVerified(data.verified !== false);
+        setRagVerified(data.verified === true);
         setRagSources(data.citations || []);
       })
       .catch((err) => setRagResult(`Error: ${err.message}`));
@@ -786,12 +770,6 @@ function App() {
                 text={ragResult}
                 latex={ragLatex}
                 verified={ragVerified}
-                notice={!ragVerified && (
-                  <div className="not-verified">
-                    <strong>Not verified.</strong> This answer could not be checked against SymPy,
-                    so it may be wrong.
-                  </div>
-                )}
                 footer={ragSources && <Sources citations={ragSources} />}
               />
             </div>

@@ -1,6 +1,9 @@
 # H2 Solve UI
 
-H2 Solve is the web page for asking H2flow a math problem. It shows the plain model's answer next to the RAG answer so you can compare them.
+H2 Solve is the web page for asking H2flow a math problem. It shows the plain model's answer next to H2flow's answer so you can compare them.
+
+**Experimental:** H2flow's answer now comes from the model alone, so both cards usually show the same answer. H2flow's card adds
+textbook sources, and says "verified with SymPy" when SymPy agrees. The live page has not been tested with this change.
 
 ## Files
 

@@ -13,12 +13,13 @@ The first target is **`gemma3:4b`** (Ollama). Any Ollama model can be passed wit
 | `base` | Raw model, zero-shot step-by-step prompt, answer in `\boxed{}` | **Ready** |
 | `sympy` | `verification.py` intent extraction → SymPy. Falls back to `base` when unsupported, failed or timed out | **Ready** (uses the system code on main) |
 | `rag` | `RAG/main.py` `rag()` with real Elasticsearch retrieval | **Ready** (needs Elasticsearch and the index), see [The `rag` and `full` arms](#the-rag-and-full-arms) |
-| `full` | `rag_with_verification()`, H2flow end to end | **Ready** (needs Elasticsearch and the index), see [The `rag` and `full` arms](#the-rag-and-full-arms) |
+| `full` | `rag_with_verification()`, H2flow end to end (experimental solve-first design on this branch) | **Ready** (no Elasticsearch needed), see [The `rag` and `full` arms](#the-rag-and-full-arms) |
 | `solve_first` | Prototype, not part of H2flow: `base` answers, then intent extraction and SymPy label the answer | **Prototype**, see [RESULTS.md](RESULTS.md#prototype-solve-first-check-second) |
 
 **Latest results** (`base`, `rag` and `full`, `gemma3:4b`): [RESULTS.md](RESULTS.md). On MATH-500, `base` 71.2%, `rag` 64.4%,
 `full` 26.9%; on calculus v1, 100%, 92.6% and 66.7%. The unofficial `solve_first` prototype scored 72.8% and 100%.
-On the harder `calculus_v2`, `base` scored 56.5% (unofficial, one seed); `full` has not been run on it.
+On the harder `calculus_v2`, `base` scored 56.5% (unofficial, one seed); `full` from `main` has not been run on it.
+The experimental `full` on this branch gave the same answers as `base`.
 
 | Dataset | Size | Purpose |
 | --- | --- | --- |
@@ -199,41 +200,39 @@ Limits inherited from `verification.py`: the intent model is fixed there (`gemma
 
 ### The `rag` and `full` arms
 
-Both arms run the system code on `main` unchanged (`RAG/main.py`, `verification.py`). For each problem they swap the
-system's model objects (`llm`, `solver_llm`, `extractor_llm`) for stand-ins that call Ollama through the harness
-client, then restore them ([arms/_system.py](arms/_system.py)). The system's prompts, retrieval, SymPy check and retry loop
-are untouched.
+**On this branch, `full` runs the experimental solve-first application.** The official `full` results used the older design on
+`main`. The arm for that design is in git history (`5a20dc3`), and its routes are explained in [RESULTS.md](RESULTS.md#why-full-loses).
+
+Both arms run the system code in the working tree unchanged (`RAG/main.py`, `verification.py`, `answer_check.py`). For each problem they
+swap the system's model objects (`llm`, `solver_llm`, `extractor_llm`) for stand-ins that call Ollama through the harness
+client, then restore them ([arms/_system.py](arms/_system.py)). The system's prompts, retrieval and SymPy check are untouched.
 
 | Setting | Value | Why |
 | --- | --- | --- |
-| Temperature | The system's own per model: `rag()` answer 0, verification solver 0.2, intent extractor 0. Recorded in the manifest. | Measures the system as configured. A base run at temperature 0 matches `rag()` exactly. |
+| Temperature | The system's own per model: all 0. Recorded in the manifest. | Measures the system as configured. A base run at temperature 0 matches it. |
 | `num_ctx`, `num_predict` | Harness values (8192, 4096) | `num_ctx` 8192 keeps five chunks from being cut silently. `num_predict` stops repetition loops. |
-| Seed | Call *n* of an attempt uses `seed + 1000·n` | The first call matches the base arm's seed. Retries get new seeds, as they do when deployed. With one fixed seed, retries 2 and 3 would repeat retry 1 word for word. |
+| Seed | Call *n* of an attempt uses `seed + 1000·n` | The first call matches the base arm's seed. |
 | Model | `--model` for every call (default `gemma3:4b`, what the system hard-codes) | Prints a warning if they differ. |
-| Retrieval | `top_k` 5, index `H2FLOW_ES_INDEX` (default `textbook-chunks`) at `H2FLOW_ES_URL` | `setup` refuses to run if Elasticsearch or the index is missing. The manifest records the index's chunk and `Exercises` counts. |
-| SymPy (`full`) | The system's `solve_with_sympy`, in a child process with a 30 s limit | An in-process runaway integral would hang the run. |
+| Retrieval (`rag` only) | `top_k` 5, index `H2FLOW_ES_INDEX` (default `textbook-chunks`) at `H2FLOW_ES_URL` | `setup` refuses to run if Elasticsearch or the index is missing. The manifest records the index's chunk and `Exercises` counts. |
+| SymPy (`full`) | The system's own check, in a child process with a 30 s limit | A runaway integral would hang the run. |
 
-Each attempt records its calls (role, seed, tokens, latency, stop reason) and the retrieved chunks, and for `full` the intent,
-the SymPy result and the number of solver calls.
+Each attempt records its calls (role, seed, tokens, latency, stop reason). `rag` also records the retrieved chunks, and `full` the
+intent, the SymPy result and why an answer was unchecked.
 
 **Grading.**
 - `rag`: the prompt asks for no marked answer, so Math-Verify reads the whole response. Watch the extraction-failure count.
-- `full`, verified answers: the system writes `FINAL_ANSWER:` in SymPy syntax (`x**2*exp(x)`). The arm converts it to
-  `\boxed{}` LaTeX with SymPy's own parser, not `verification.py`, so the grader stays independent.
-- `full`, unsupported questions: graded on the plain RAG response.
+- `full`: graded on the model's boxed answer, whatever the label.
 
-**`full` routes**, shown in the report:
+**`full` routes** are the system's labels, shown in the report. All are graded:
 
-| Route | Meaning | Outcome |
-| --- | --- | --- |
-| `verified` | The answer matched SymPy after up to 3 tries | Graded |
-| `unsupported` | SymPy had no answer; plain RAG answer | Graded |
-| `unverified` | Every retry failed; the system returns no answer (the UI shows a 422) | `error` (last response kept) |
-| `sympy_timeout` | SymPy took longer than 30 s | `error` |
-| `<phase>_error` | An exception in retrieval, intent, sympy, answer or solver | `error` |
+| Route | Meaning |
+| --- | --- |
+| `verified` | SymPy got the same answer |
+| `disagree` | SymPy got something else |
+| `unchecked` | SymPy could not help, or the answer was cut off |
 
-The verified prompt gives the model the SymPy result, so accuracy on the `verified` route mostly measures intent
-extraction plus SymPy, like the `sympy` arm. Say so when you report `full`.
+An exception gives `<phase>_error` and counts as an error. The label uses Math-Verify, and so does the grader, so a reading mistake
+could affect both. Say so when you report label accuracy.
 
 ### Answer extraction
 
@@ -336,7 +335,7 @@ Published Gemma 3 4B scores (for calibration, not comparison):
 - [x] Hand-check about 50 graded attempts for that baseline (protocol step 4).
 - [x] Add a harder calculus set, since the base model scores 100% on calculus v1. `calculus_v2` has 200 problems taken from UGMathBench
       instead of written for the benchmark. `base` scores 56.5% on it.
-- [ ] Run `full` from `main` on `calculus_v2`, and repeat `base` with more seeds.
+- [ ] Run `full` from `main` (use a checkout of `main`'s design) on `calculus_v2`, and repeat `base` with more seeds.
 - [ ] Add intent labels (operation, expression, bounds) to `calculus_v2`, to score intent extraction on its own.
 - [ ] Add a small "unsupported" set (non-math and conceptual questions) to check the system routes them away from SymPy.
 - [ ] Optional arm E: base model, best-of-n majority vote with the same number of LLM calls as `full`, to test whether the system beats just

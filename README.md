@@ -1,9 +1,11 @@
 # H2flow
 
 H2flow answers calculus questions with step-by-step explanations based on OpenStax textbooks. The answers are checked with SymPy.
-It finds the relevant textbook passages with Elasticsearch, has a local LLM (Ollama, `gemma3:4b`) write the
-explanation from those passages, and uses SymPy to compute the correct answer. If the LLM's final answer does not
-match, it tries again.
+A local LLM (Ollama, `gemma3:4b`) answers first, and its answer is always shown. SymPy then solves the problem separately.
+If both agree, the answer is labelled "verified". Related textbook passages from Elasticsearch are shown as sources.
+
+> **Experimental design.** This branch tries "solve first, check second". It is not on `main` and has not been agreed
+> with the application team. Textbook passages are no longer used to write the answer.
 
 > Parts that are not on `main` yet are marked *(not on main: `branch-name`)*.
 
@@ -11,22 +13,28 @@ match, it tries again.
 
 ```text
 Frontend → FastAPI → answer service (RAG + verification)
-                         ├─ 1. Intent extraction   LLM → JSON {operation, expression, variable, ...}
-                         ├─ 2. Ground truth        SymPy solves the extracted problem
-                         ├─ 3. Retrieval           Elasticsearch → textbook chunks + citation metadata
-                         ├─ 4. Generation          LLM writes steps from the context, told the verified answer
-                         └─ 5. Verification        FINAL_ANSWER checked against SymPy; on mismatch, retry with feedback
-         ← answer + steps + citations
+                         ├─ 1. Retrieval           Elasticsearch → sources to show (not used to answer)
+                         ├─ 2. Answer              LLM solves the question alone
+                         ├─ 3. Intent extraction   LLM → JSON {operation, expression, variable, ...}
+                         └─ 4. Check               SymPy solves the extracted problem and labels the answer
+         ← answer + label + citations
 ```
 
-For questions with no clear formula (operation `unsupported`), the pipeline skips steps 2 and 5 and returns a
-plain retrieval-based answer.
+The label never changes the answer:
+
+| Label | Meaning |
+| --- | --- |
+| `verified` | SymPy got the same answer |
+| `disagree` | SymPy got something else, usually because step 3 misread the problem |
+| `unchecked` | SymPy could not help: unsupported question, unreadable formula, crash, timeout or cut-off answer |
+
+The page shows only "verified". The other two labels are not useful warnings (see [benchmarking/RESULTS.md](benchmarking/RESULTS.md#labels)).
 
 | Area | Location | Status |
 | --- | --- | --- |
 | Textbook ingest, indexing, retrieval, evaluation | `search/`, `eval/` | On main |
-| SymPy verification | `verification.py`, `intent_extraction_prompt.txt` | On main (basic operations) |
-| RAG prompting and generation | `RAG/main.py` | Elasticsearch retrieval and SymPy-verified retries |
+| SymPy verification | `verification.py`, `answer_check.py`, `intent_extraction_prompt.txt` | `answer_check.py` is experimental; the rest is on main (basic operations) |
+| RAG prompting and generation | `RAG/main.py` | Experimental: solve first, check second |
 | HTTP API | `backend/` | *(not on main: `dylan/backend-api-starter`)* |
 | Frontend UI | — | *(planned; the `Frontend` branch has no UI code yet)* |
 | Accuracy benchmarking (raw model vs. system) | `benchmarking/` | All four arms ready; results in `benchmarking/RESULTS.md` |
@@ -69,14 +77,17 @@ Turns the OpenStax CNXML bundles (for example
 - `extract_final_answer_from_response(text)`: reads the `FINAL_ANSWER:` line from the LLM output and removes `+ C`.
 - `answers_are_equivalent(truth, answer)`: checks the two answers are equal symbolically (`simplify(truth - answer) == 0`).
 
+### Answer check (`answer_check.py`)
+
+- `check_answer(intent, response)`: compares the model's boxed answer with SymPy's and returns a label. It never changes the
+  answer. SymPy runs in a separate process with a 30 s limit, because a hard integral can run forever.
+
 ### RAG (`RAG/main.py`)
 
 - `rag(query)`: retrieve → `format_context` → prompt → `gemma3:4b` (temperature 0).
-- `verification_prompt` + `solver_llm` (temperature 0.2, so retries can differ): give the model the verified answer
-  and ask it to end with `FINAL_ANSWER: <sympy expression>`. Any retry feedback is added to this prompt.
-- `rag_with_verification(question, max_retries=3)`: the full pipeline shown above, and the function the API will call.
-  It retrieves from Elasticsearch, includes source metadata in the context, and retries generation until the
-  `FINAL_ANSWER` is equivalent to the SymPy result.
+- `SOLVE_PROMPT` + `solver_llm` (temperature 0): the question alone, with the same prompt and limits as the benchmark's `base` arm.
+- `rag_with_verification(question)`: steps 2 to 4 above. It returns a `VerifiedAnswer` (`answer`, `label`, `verified`, and SymPy's
+  result and intent for logs). It makes one answer attempt and does not search Elasticsearch.
 
 ### HTTP API (`backend/`) *(not on main: `dylan/backend-api-starter`)*
 
@@ -107,8 +118,8 @@ A FastAPI app. The answer provider is chosen in `get_answer_service()`, which is
 ### Frontend (`ui/`)
 
 The standalone HTML page calls `ui/connector.py` for both the base-model result and
-the Elasticsearch-backed verified RAG result. The RAG card displays retrieved textbook
-source metadata and excerpts.
+the SymPy-checked result. The RAG card displays related textbook
+source metadata and excerpts, and says "verified with SymPy" only when SymPy agrees.
 
 ## Setup
 
@@ -220,10 +231,10 @@ grader for both. It reports accuracy with confidence intervals, a paired per-pro
 (LLM calls and latency).
 
 - **Arms:** `base` (raw `gemma3:4b`), `sympy` (the intent extraction → SymPy path in `verification.py`), `rag` (`rag()`)
-  and `full` (`rag_with_verification`, H2flow end to end). `rag` and `full` need Elasticsearch and the index.
-- **Results:** H2flow currently scores below the raw model: 26.9% against 71.2% on MATH-500, and 66.7% against 100% on calculus v1,
+  and `full` (`rag_with_verification`, H2flow end to end). `rag` needs Elasticsearch and the index.
+- **Results:** H2flow on `main` scores below the raw model: 26.9% against 71.2% on MATH-500, and 66.7% against 100% on calculus v1,
   mostly because SymPy verification rejects correct answers when intent extraction is wrong. Details and recommended fixes are in
-  [benchmarking/RESULTS.md](benchmarking/RESULTS.md).
+  [benchmarking/RESULTS.md](benchmarking/RESULTS.md). The experimental design on this branch gives the same answers as the raw model.
 - **Datasets:** MATH-500 (general math, downloaded on first use), a starter calculus set written for this benchmark, with
   SymPy-computed answers, and `calculus_v2` (200 harder calculus problems from UGMathBench, downloaded on first use).
 - **Protocol:** 3 seeds at temperature 0.2. Answers are graded with Math-Verify, which is independent of the system's own
@@ -250,7 +261,9 @@ The design choices, full protocol, output formats and benchmark TODOs are in [be
 **Integration**
 - The RAG pipeline now calls `search.retrieve.get_documents`, includes textbook source metadata in its prompt, and is
   safe to import without running a model query.
-- `rag_with_verification` now wires intent extraction, SymPy solving, generation, `FINAL_ANSWER` parsing, and retries.
+- `rag_with_verification` (experimental) now answers first and uses SymPy only for a label. The live web page has not been tested
+  with it. The connector still needs Elasticsearch, because it looks up sources before answering.
+- Decide with the application team whether textbook passages should help explain the finished answer.
 - The API is not merged *(`dylan/backend-api-starter`, branched from the initial commit, so it needs a rebase)*. It only has
   the demo answer service; the live RAG adapter, timeouts, CORS origins and deployment config are still to do.
 - Citation format mismatch: the API's `Citation.page` has no source, because chunks have `module_id`/`section`/`chapter`
@@ -259,12 +272,11 @@ The design choices, full protocol, output formats and benchmark TODOs are in [be
 
 **Verification**
 - For a limit, an `evaluation_point` that is present but `null` is parsed as the string `"None"`, instead of falling back to `0`.
-- `solve` answers are compared as strings of the solution list, so a different order or format is marked wrong.
-- `simplify(a - b) == 0` can wrongly report hard expressions as different. Spot-checking a few numeric values would be a useful fallback.
-- Removing `+ C` with a regex can damage answers like `x + C*x`.
+- "Verified" can be luck: SymPy may solve a different problem that has the same answer (`ug-0115` in calculus_v2).
+- `answers_are_equivalent` and `extract_final_answer_from_response` are no longer used by the pipeline. The check uses Math-Verify.
+- Removing `+ C` with a regex can damage unusual answers.
 - `parse_expr` evaluates LLM output as code, so it needs to be sandboxed or restricted before the API is public.
 - The intent prompt file is read relative to the current directory.
-- There are no tests for `verification.py` or `RAG/`.
 
 **Retrieval**
 - On the holdout questions the right section comes first only 4 times out of 9 (MRR 0.51). The remaining misses depend on meaning
@@ -278,11 +290,11 @@ The design choices, full protocol, output formats and benchmark TODOs are in [be
 - No CI, lockfile, or agreed Python version.
 
 **Benchmarking**
-- The full system loses 44 points to the raw model on MATH-500. The main causes, in the application code: verification discards
+- The full system on `main` loses 44 points to the raw model on MATH-500. The main causes, in the application code: verification discards
   the model's answer when SymPy disagrees (even when SymPy's intent is wrong), malformed intents crash SymPy, and the prompt
   forces the model to agree with SymPy. See [benchmarking/RESULTS.md](benchmarking/RESULTS.md#recommendations-for-the-system-application-code).
   The benchmark's own TODOs are in [benchmarking/README.md](benchmarking/README.md#todo).
 - Raw-model baseline (gemma3:4b): 73.7% on MATH-500, in line with the published 75.6, and 100% on the 27-problem calculus starter set.
-  On the harder `calculus_v2` the raw model scores 56.5% (unofficial, one seed). H2flow has not been run on it yet. Details are in
+  On the harder `calculus_v2` the raw model scores 56.5% (unofficial, one seed). H2flow as it is on `main` has not been run on it. Details are in
   [benchmarking/README.md](benchmarking/README.md#baseline-results) and
   [benchmarking/RESULTS.md](benchmarking/RESULTS.md#harder-calculus-calculus_v2).

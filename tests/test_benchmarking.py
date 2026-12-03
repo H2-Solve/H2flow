@@ -73,16 +73,15 @@ def test_paired_bootstrap_diff():
 
 # ---------- arms ----------
 
-def test_system_arms_need_elasticsearch(monkeypatch):
+def test_rag_arm_needs_elasticsearch(monkeypatch):
     pytest.importorskip("langchain_ollama")
     pytest.importorskip("elasticsearch")
     monkeypatch.setenv("H2FLOW_ES_URL", "http://127.0.0.1:1")
     ctx = RunContext(client=None, model="gemma3:4b", options={}, prompt_template="{problem}", prompt_name="p")
-    for name in ("rag", "full"):
-        arm = get_arm(name)
-        assert arm.ready
-        with pytest.raises(ArmUnavailable, match="Elasticsearch"):
-            arm.setup(ctx)
+    arm = get_arm("rag")
+    assert arm.ready
+    with pytest.raises(ArmUnavailable, match="Elasticsearch"):
+        arm.setup(ctx)
 
 
 # ---------- end to end with a fake Ollama ----------
@@ -257,10 +256,9 @@ def system_arm(fake_ollama, monkeypatch):
     pytest.importorskip("langchain_ollama")
     pytest.importorskip("elasticsearch")
     import RAG.main as rag_main
-    from benchmarking.arms import full, rag
+    from benchmarking.arms import rag
 
-    for module in (rag, full):
-        monkeypatch.setattr(module, "check_index", lambda: {"index": "fake"})
+    monkeypatch.setattr(rag, "check_index", lambda: {"index": "fake"})
     monkeypatch.setattr(rag_main, "retrieve_documents", lambda query, top_k, index: DOCS[:top_k])
     options = {"temperature": 0.2, "num_ctx": 8192, "num_predict": 4096}
 
@@ -268,8 +266,7 @@ def system_arm(fake_ollama, monkeypatch):
         arm = get_arm(name)
         ctx = RunContext(client=OllamaClient(fake_ollama), model="gemma3:4b", options=options,
                          prompt_template="{problem}", prompt_name="p")
-        notes = arm.setup(ctx)
-        assert notes["index"] == "fake"
+        arm.setup(ctx)
         return arm, ctx
     return make
 
@@ -294,55 +291,25 @@ def test_rag_arm_runs_system_rag_through_the_harness(system_arm):
     assert rag_main.llm is original_llm  # restored
 
 
-def test_full_arm_verified_route_grades_the_final_answer(system_arm):
+@pytest.mark.parametrize("answer, intent, route", [
+    (r"\boxed{3x^2}", '{"operation": "derivative", "expression": "x**3", "variable": "x"}', "verified"),
+    (r"\boxed{8}", '{"operation": "derivative", "expression": "x**3", "variable": "x"}', "disagree"),
+    (r"\boxed{8}", '{"operation": "unsupported", "expression": null}', "unchecked"),
+    (r"\boxed{8}", "not json", "unchecked"),
+])
+def test_full_arm_returns_the_answer_with_the_systems_label(system_arm, answer, intent, route):
     from benchmarking.datasets import Problem
 
     arm, ctx = system_arm("full")
-    FakeOllama.answers = {
-        "CRITICAL INSTRUCTION": "Use the power rule.\nFINAL_ANSWER: 3*x**2",
-        "derivative of x^3": '{"operation": "derivative", "expression": "x**3", "variable": "x"}',
-    }
-    a = arm.solve(Problem("d", "Find the derivative of x^3.", "3x^{2}"), 0, ctx)
-
-    assert a.error is None and a.route == "verified", a.error
-    assert a.llm_calls == 2 and a.extra["solver_calls"] == 1
-    assert a.extra["intent"]["operation"] == "derivative" and a.extra["sympy_truth"] == "3*x**2"
-    assert a.final_text == r"\boxed{3 x^{2}}"
-    assert grade("3x^{2}", a.final_text)["outcome"] == "correct"
-    intent_call, solver_call = FakeOllama.calls[-2:]
-    assert intent_call["format"] == "json" and intent_call["options"]["temperature"] == 0
-    assert solver_call["options"]["temperature"] == 0.2
-
-
-def test_full_arm_unverified_after_retries_is_an_error(system_arm):
-    from benchmarking.datasets import Problem
-
-    arm, ctx = system_arm("full")
-    FakeOllama.answers = {
-        "CRITICAL INSTRUCTION": "FINAL_ANSWER: 8",
-        "derivative of x^3": '{"operation": "derivative", "expression": "x**3", "variable": "x"}',
-    }
+    FakeOllama.answers = {"reason step by step": answer, "derivative of x^3": intent}
     a = arm.solve(Problem("d", "Find the derivative of x^3.", "3x^{2}"), 2, ctx)
 
-    assert a.route == "unverified" and "Unable to verify" in a.error
-    assert a.extra["solver_calls"] == 3 and a.response == "FINAL_ANSWER: 8"
-    assert grade("3x^{2}", a.final_text, error=a.error)["outcome"] == "error"
-    # each retry gets its own seed, so retries are not word-for-word repeats
-    assert [c["seed"] for c in a.extra["calls"]] == [2, 1002, 2002, 3002]
-
-
-def test_full_arm_unsupported_route_uses_plain_rag(system_arm):
-    from benchmarking.datasets import Problem
-
-    arm, ctx = system_arm("full")
-    FakeOllama.answers = {
-        "look for any formulas": r"A prime has two divisors, e.g. \boxed{7}",
-        "Name a prime": '{"operation": "unsupported", "expression": null}',
-    }
-    a = arm.solve(Problem("p", "Name a prime.", "7"), 0, ctx)
-
-    assert a.error is None and a.route == "unsupported" and a.llm_calls == 2
-    assert grade("7", a.to_dict()["final_text"])["outcome"] == "correct"
+    assert a.error is None and a.route == route and a.response == answer and a.llm_calls == 2
+    assert [c["role"] for c in a.extra["calls"]] == ["solver", "intent"]
+    solver_call, intent_call = FakeOllama.calls[-2:]
+    assert solver_call["options"]["temperature"] == 0 and solver_call["options"]["seed"] == 2
+    assert intent_call["format"] == "json"
+    assert "SymPy" not in solver_call["messages"][0]["content"]
 
 
 @pytest.mark.parametrize("text, gold", [
