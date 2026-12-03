@@ -4,6 +4,7 @@
   sympy      intent extraction -> SymPy, base model as fallback     ready (uses verification.py)
   rag        model + textbook retrieval (RAG/main.py rag())         ready (needs Elasticsearch + index)
   full       rag_with_verification (H2flow end to end)              ready (needs Elasticsearch + index)
+  solve_first  base model answers, SymPy only labels it           prototype of a redesign
 """
 
 from __future__ import annotations
@@ -73,9 +74,10 @@ def get_arm(name: str) -> Arm:
     from .base import BaseArm
     from .full import FullSystemArm
     from .rag import RagArm
+    from .solve_first import SolveFirstArm
     from .sympy_only import SympyArm
 
-    arms = {a.name: a for a in (BaseArm(), SympyArm(), RagArm(), FullSystemArm())}
+    arms = {a.name: a for a in (BaseArm(), SympyArm(), RagArm(), FullSystemArm(), SolveFirstArm())}
     if name not in arms:
         raise SystemExit(f"unknown arm '{name}'; choose from {sorted(arms)}")
     return arms[name]

@@ -423,3 +423,41 @@ def test_extracted_replies_with_bare_function_names_still_grade(reply, gold):
 
     assert grade(gold, latexify(reply))["outcome"] == "correct"
     assert latexify(r"\boxed{\sin x}") == r"\boxed{\sin x}"   # already LaTeX: unchanged
+
+
+# ---------- solve_first prototype ----------
+
+@pytest.mark.parametrize("intent_json, label", [
+    ('{"operation": "derivative", "expression": "x**3", "variable": "x"}', "verified"),
+    ('{"operation": "derivative", "expression": "x**4", "variable": "x"}', "disagree"),
+    ('{"operation": "gcd", "expression": "x"}', "unchecked"),
+    ('{"operation": "solve", "expression": "x = = 1"}', "unchecked"),
+    ('{"operation": "limit", "expression": "x", "evaluation_point": null}', "unchecked"),
+    ("not json", "unchecked"),
+])
+def test_solve_first_always_keeps_the_model_answer(fake_ollama, intent_json, label):
+    pytest.importorskip("langchain_ollama")
+    from benchmarking.datasets import Problem
+
+    ctx = RunContext(client=OllamaClient(fake_ollama), model="gemma3:4b",
+                     options={"temperature": 0.0, "num_ctx": 8192, "num_predict": 4096},
+                     prompt_template="SOLVE {problem}", prompt_name="p")
+    arm = get_arm("solve_first")
+    arm.setup(ctx)
+    FakeOllama.answers = {"SOLVE": r"So \boxed{3x^2}", "mathematical intent extractor": intent_json}
+    start = len(FakeOllama.calls)
+    a = arm.solve(Problem("d", "derivative of x^3", "3x^{2}"), 5, ctx)
+
+    assert a.route == label, a.extra
+    assert a.error is None and a.response == r"So \boxed{3x^2}" and a.llm_calls == 2
+    first = FakeOllama.calls[start]
+    assert first["messages"][-1]["content"] == "SOLVE derivative of x^3" and first["options"]["seed"] == 5
+
+
+@pytest.mark.parametrize("answer, label", [(r"\boxed{\{3, 2\}}", "verified"), (r"\boxed{2, 3}", "verified"),
+                                           (r"\boxed{2}", "disagree")])
+def test_solve_first_compares_solutions_in_any_order(answer, label):
+    from benchmarking.arms.solve_first import check_answer
+
+    intent = {"operation": "solve", "expression": "x**2 - 5*x + 6", "variable": "x"}
+    assert check_answer(intent, answer)["label"] == label

@@ -14,9 +14,10 @@ The first target is **`gemma3:4b`** (Ollama). Any Ollama model can be passed wit
 | `sympy` | `verification.py` intent extraction → SymPy. Falls back to `base` when unsupported, failed or timed out | **Ready** (uses the system code on main) |
 | `rag` | `RAG/main.py` `rag()` with real Elasticsearch retrieval | **Ready** (needs Elasticsearch and the index), see [The `rag` and `full` arms](#the-rag-and-full-arms) |
 | `full` | `rag_with_verification()`, H2flow end to end | **Ready** (needs Elasticsearch and the index), see [The `rag` and `full` arms](#the-rag-and-full-arms) |
+| `solve_first` | Prototype, not part of H2flow: `base` answers, then intent extraction and SymPy label the answer | **Prototype**, see [RESULTS.md](RESULTS.md#prototype-solve-first-check-second) |
 
 **Latest results** (`base`, `rag` and `full`, `gemma3:4b`): [RESULTS.md](RESULTS.md). On MATH-500, `base` 71.2%, `rag` 64.4%,
-`full` 26.9%; on calculus v1, 100%, 92.6% and 66.7%.
+`full` 26.9%; on calculus v1, 100%, 92.6% and 66.7%. The unofficial `solve_first` prototype scored 72.8% and 100%.
 
 | Dataset | Size | Purpose |
 | --- | --- | --- |

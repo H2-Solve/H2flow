@@ -230,9 +230,17 @@ class SympyPool:
         self._pool: cf.ProcessPoolExecutor | None = None
 
     def solve(self, intent: dict):
+        return self.run(_solve_raw, intent)
+
+    def reset(self) -> None:
+        if self._pool is not None:
+            self._pool.shutdown(wait=False, cancel_futures=True)
+            self._pool = None
+
+    def run(self, fn, *args):
         if self._pool is None:
             self._pool = cf.ProcessPoolExecutor(max_workers=1)
-        future = self._pool.submit(_solve_raw, intent)
+        future = self._pool.submit(fn, *args)
         try:
             return future.result(timeout=self.timeout_s)
         except cf.TimeoutError:

@@ -7,6 +7,8 @@
 
 Retrieval on its own (`rag`) also costs accuracy on MATH-500, about 7 points. The largest cause of the `full` loss (61% of the problems it broke) is that the SymPy check overrules the model even when the SymPy answer is wrong. On MATH-500, 359 attempts reached the correct answer and the system threw it away.
 
+**A redesign prototype closes the gap to the raw model.** Letting the model answer first, with SymPy only labelling the answer, scored 72.8% on MATH-500 (unofficial, one seed). That matches the raw model but does not clearly beat it. See [the prototype](#prototype-solve-first-check-second).
+
 These are measurements of the system code on `main` at `5fcc477` (`RAG/main.py`, `verification.py`). The harness ran that code unchanged; see [README.md](README.md#the-rag-and-full-arms).
 
 ## Headline numbers
@@ -38,7 +40,7 @@ Every `full` attempt ends on one of these routes:
 | `unsupported` | The intent model found no formula, so the system gives a plain RAG answer | 645 | 297 (46%); `base` solves the same problems 57% of the time | 0 |
 | `unverified` | The model's answer disagreed with SymPy on all 3 tries, so the system returns no answer | **497** | 0 | 15 |
 | `sympy_error` | SymPy crashed on the extracted intent, so the system returns no answer | **201** | 0 | 12 |
-| `verified` | The model's answer matched SymPy | 151 | 105 (70%) | 54 (all correct) |
+| `verified` | The model's answer matched SymPy | 151 | 107 (71%; strict grading 105) | 54 (all correct) |
 | `solver_error` | The prompt was longer than the 8192-token context | 6 | 0 | 0 |
 
 In the paired comparison, the 231 MATH-500 problems `full` broke fall on these routes: 141 `unverified`, 48 `sympy_error`, 34 `unsupported`, 7 `verified`, 1 `solver_error` (each problem's most common route over its 3 seeds).
@@ -74,9 +76,9 @@ The intent model also invented 16 operations that SymPy doesn't support, such as
 
 **Calculus:** `lim-02`, `lim-04` and `lim-06` put the limit point in `upper_bound`, so `verification.py` receives `None`. `app-01` puts `integrate(...)` inside the expression.
 
-### 3. Wrong answers are "verified" (46 attempts)
+### 3. Wrong answers are "verified" (44 attempts)
 
-On the `verified` route, 43 SymPy "truths" were themselves wrong. The prompt tells the model its work "MUST lead to this exact result", which pushes it towards the wrong answer, and the system marks that answer **verified**. This is the most harmful failure, because the user sees a confident, checked, wrong answer. The previous machine's calculus run had one such case (`app-05` seed 2).
+On the `verified` route, at least 43 SymPy "truths" were themselves wrong. The prompt tells the model its work "MUST lead to this exact result", which pushes it towards the wrong answer, and the system marks that answer **verified**. Strict grading counts 46 wrong attempts. The 2 extra are `prealgebra/65` (seeds 0 and 2): the system's final answer was `21420*N`, which is wrong, but the response also states the correct value, 6, and extracted grading accepts that. This is the most harmful failure, because the user sees a confident, checked, wrong answer. The previous machine's calculus run had one such case (`app-05` seed 2).
 
 ### 4. Context overflow (6 attempts)
 
@@ -102,11 +104,76 @@ These two patterns go with the loss. Neither has been tested as its cause.
 
 **Calculus:** `rag` misses `lim-04` and `lim-06` on both machines. On this machine it gives no answer to either, saying the context doesn't cover them. Strict grading marked `lim-04` correct here by mistake; extracted grading marks it wrong.
 
+## Prototype: solve first, check second
+
+**This is an unofficial result.** It tests a redesign. H2flow itself is unchanged.
+
+**Returning the model's own answer brings accuracy back to about the raw model's level.** On MATH-500 the prototype (`solve_first`) scored 72.8%, against 26.9% for `full`. It does not clearly beat the raw model (71.2%).
+
+How it works:
+
+1. The model answers alone, with the same prompt and settings as `base`.
+2. H2flow's intent extraction and SymPy solve the problem separately. The model never sees SymPy's result.
+3. The model's answer is always returned. SymPy only adds a label: `verified`, `disagree` or `unchecked`.
+
+Retrieval is left out. In this design it would only explain an answer that is already fixed, so it could not change accuracy.
+
+### Accuracy on MATH-500
+
+All 500 problems, 1 seed, extracted grading. The prototype's 95% CI is 69.0–76.6.
+
+| Compared with | Its accuracy | `solve_first` minus it (95% CI) | Fixed / broken | McNemar p |
+| --- | --- | --- | --- | --- |
+| `base` | 71.2 | +1.6 (−0.6 to +3.8) | 21 / 13 | 0.23 |
+| `rag` | 64.4 | +8.4 (+5.0 to +11.8) | 62 / 20 | < 0.001 |
+| `full` | 26.9 | +45.9 (+41.3 to +50.5) | 235 / 8 | < 0.001 |
+
+- **The 1.6-point lead over `base` is probably noise.** The answering step is the same, and SymPy cannot change the answer.
+- **Cost:** 1.96 model calls and 14.2 s per problem, about 1.0 s of it for the check.
+- **No attempt ended in an error.** 19 answers were cut off at the token limit, against 27 for `base`.
+
+### Smaller runs with a fresh `base`
+
+These used the same machine and Ollama version for both arms. The 100 MATH-500 problems are 20 per level, so they are easier than the full set.
+
+| Set | `solve_first` | Fresh `base` | Earlier `full` |
+| --- | --- | --- | --- |
+| Calculus v1 (27) | 100.0 | 100.0 | 66.7 |
+| MATH-500 sample (100) | 83.0 | 83.0 | 31.7 |
+
+### How good are the labels?
+
+The label never uses the gold answer. It does use the same answer-matching tool as the grader, so a parsing mistake could affect both.
+
+| Label | Meaning | MATH-500 (500) | Right | Calculus (27) | Right |
+| --- | --- | --- | --- | --- | --- |
+| `verified` | SymPy agrees | 40 | 38 (95%, CI 83–99) | 18 | 18 |
+| `disagree` | SymPy got something else | 141 | 125 (89%) | 5 | 5 |
+| `unchecked` | SymPy could not help | 319 | 201 (63%) | 4 | 4 |
+
+- **`verified` is usually right, but rare.** It covers 8% of MATH-500 answers. `full` marked 151 attempts `verified`, and 107 (71%) were right under this grading. The two labels cover different problems, so this is a rough comparison.
+- **Both wrong `verified` answers came from misread problems.** In `algebra/1837` and `prealgebra/1733`, SymPy solved the wrong expression and the model gave the matching wrong answer.
+- **`disagree` is not a useful warning.** The model was right 89% of the time. In the 16 cases it got wrong, SymPy was right once (`algebra/2159`).
+- **Why answers go `unchecked`:** 186 were marked unsupported by intent extraction, 47 had an expression SymPy could not read (`SyntaxError`), 33 gave no usable list of solutions, 19 were cut off, and 34 had other causes.
+
+### Limits of this result
+
+- **One seed,** and the prototype code was not committed when it ran (`6ba1b85` with local changes).
+- **Different Ollama version:** 0.40.19, against 0.40.18 for the other arms. Only 104 of the 500 answers match the earlier `base` run word for word.
+- **No fresh `base` run on all 500 problems.** The small runs above are the only same-version comparison.
+- **Runs do not repeat exactly, even at temperature 0.** Two `solve_first` runs of the 100-problem sample gave 89 identical answers and 95 identical labels. The same 83 were right both times.
+
+Run folders: `proto-math500-solve_first`, `proto-{calculus,math500_subset100}-{base,solve_first}`. Code: [arms/solve_first.py](arms/solve_first.py).
+
+```bash
+python -m benchmarking.run --arm solve_first --dataset math500 --temperature 0 --seeds 0
+```
+
 ## Recommendations for the system (application code)
 
-Roughly ordered by expected gain. None has been tested yet:
+Roughly ordered by expected gain. The prototype above tests items 1 and 2 together (the model answers alone and SymPy only labels). Items 3 to 5 are untested:
 
-1. **Don't discard the model's answer when verification fails.** Return it, flagged as unverified (roughly +24 points on MATH-500, estimated above).
+1. **Don't discard the model's answer when verification fails.** Return it, without claiming it is verified (roughly +24 points on MATH-500 if this is the only change, estimated above).
 2. **Don't make the prompt force the SymPy answer.** When the model's own work disagrees with SymPy, treat that as evidence the intent may be wrong, not as a reason to rewrite the steps. This should reduce the verified-but-wrong answers.
 3. **Validate the intent before calling SymPy.** Check the operation is a known one, the expression parses to a single expression, and the limit point is in `evaluation_point`. If any check fails, route to `unsupported` instead of crashing. Compare `solve` answers as sets.
 4. **Only verify problems that are single symbolic operations.** Word problems, counting and number theory should skip SymPy.
