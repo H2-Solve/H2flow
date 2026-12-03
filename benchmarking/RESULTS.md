@@ -11,7 +11,7 @@ Retrieval on its own (`rag`) also costs accuracy on MATH-500, about 7 points. Th
 
 **On harder calculus, the raw model scores 56.5%** (`calculus_v2`, 200 problems, unofficial). An experimental solve-first version of the application gives the same answers, and its `verified` label was right 29 times out of 29. H2flow as it is on `main` has not been run on this set. See [harder calculus](#harder-calculus-calculus_v2).
 
-**Giving the model textbook passages again, with a better prompt, does not raise accuracy.** It scores 54.5% on `calculus_v2` (56.5% without passages) and 67.8% on 400 held-out MATH-500 problems (70.2% without). Both gaps could be chance. It clearly beats the old RAG prompt (46.5% and 62.2%). See [RAG back in](#rag-back-in-passages-in-the-answer-prompt).
+**Giving the model textbook passages again, with a better prompt, does not raise accuracy.** With the rebuilt index it scores 54.0% on `calculus_v2` (56.5% without passages) and 70.2% on 400 held-out MATH-500 problems (also 70.2% without). It clearly beats the old RAG prompt (46.5% and 62.2%). See [RAG back in](#rag-back-in-passages-in-the-answer-prompt).
 
 These are measurements of the system code on `main` at `5fcc477` (`RAG/main.py`, `verification.py`). The harness ran that code unchanged; see [README.md](README.md#the-rag-and-full-arms).
 
@@ -258,9 +258,9 @@ The second command needs the experimental application code as it was then, witho
 
 ## RAG back in: passages in the answer prompt
 
-**This is an unofficial result** (one seed, uncommitted code).
+**This is an unofficial result** (one seed). The main numbers are from commit `ae58532`, with the index rebuilt by the parser from pull request 8. An earlier run on the old index is [compared below](#did-rebuilding-the-index-help).
 
-**Adding textbook passages did not make the model more accurate.** With the new prompt it scored a little lower than without passages on every set, but each gap is small enough to be chance. The new prompt did undo most of the damage of the old RAG prompt.
+**Adding textbook passages did not make the model more accurate.** Compared with no passages, it scored a little lower on the calculus sets and about the same on MATH-500. Every gap is small enough to be chance. The new prompt did undo the damage of the old RAG prompt.
 
 How the app works now:
 
@@ -274,12 +274,12 @@ Same model, machine, Ollama version (0.40.19) and settings for both. "No passage
 
 | Set | Problems | No passages | New RAG | Difference (95% CI) | Fixed / broken | McNemar p |
 | --- | --- | --- | --- | --- | --- | --- |
-| `calculus_v2` | 200 | 56.5 | 54.5 | −2.0 (−6.5 to +2.5) | 9 / 13 | 0.52 |
-| MATH-500, not used for tuning | 400 | 70.2 | 67.8 | −2.5 (−6.2 to +1.2) | 24 / 34 | 0.24 |
-| MATH-500, all | 500 | 72.8 | 70.6 | −2.2 (−5.5 to +1.1) | 31 / 42 | 0.24 |
+| `calculus_v2` | 200 | 56.5 | 54.0 | −2.5 (−7.5 to +2.5) | 10 / 15 | 0.42 |
+| MATH-500, not used for tuning | 400 | 70.2 | 70.2 | 0.0 (−3.5 to +3.8) | 27 / 27 | 1.00 |
+| MATH-500, all | 500 | 72.8 | 73.4 | +0.6 (−2.6 to +3.6) | 33 / 30 | 0.80 |
 | Calculus v1 | 27 | 100.0 | 92.6 | −7.4 (−18.5 to 0) | 0 / 2 | 0.50 |
 
-All three sets together, without the tuning problems: 421 of 627 without passages, 405 with them (−2.6 points, CI −5.4 to +0.3, p = 0.10). RAG may cost a little accuracy; it is very unlikely to add more than a fraction of a point.
+All three sets together, without the tuning problems: 421 of 627 without passages, 414 with them (−1.1 points, CI −4.0 to +1.6, p = 0.51). This does not prove the two are equal: a loss of up to 4 points or a gain of up to 1.6 both fit the data.
 
 One of the two calculus v1 losses (`der-01`) is a correct answer that the grader could not read, because the model wrote `sin(x)` instead of `\sin(x)`. The other (`der-07`) is a real mistake.
 
@@ -287,33 +287,48 @@ Compared with the old RAG prompt (`rag`):
 
 | Set | Old RAG | New RAG | Fixed / broken | McNemar p |
 | --- | --- | --- | --- | --- |
-| `calculus_v2` (200) | 46.5 | **54.5** | 26 / 10 | 0.011 |
-| MATH-500, not used for tuning (400) | 62.2 | **67.8** | 46 / 24 | 0.011 |
+| `calculus_v2` (200) | 46.5 | **54.0** | 26 / 11 | 0.020 |
+| MATH-500, not used for tuning (400) | 62.2 | **70.2** | 50 / 18 | < 0.001 |
 
-The old MATH-500 run used Ollama 0.40.18. The new design differs in both the prompt and the search, so these tables do not say which one helped. The tuning table below gives a hint: the prompt did most of it.
+The old MATH-500 run used Ollama 0.40.18. The new design differs in the prompt, the search and the index, so these tables do not say which one helped. The tuning table below gives a hint: the prompt did most of it.
+
+### Did rebuilding the index help?
+
+**Maybe a little, and not on calculus.** Same prompt, model and settings; only the index and the code merged with pull request 8 (parser and search) changed.
+
+| Set | Old index | Rebuilt index | Difference (95% CI) | Fixed / broken | McNemar p |
+| --- | --- | --- | --- | --- | --- |
+| `calculus_v2` (200) | 54.5 | 54.0 | −0.5 (−4.5 to +3.0) | 7 / 8 | 1.00 |
+| MATH-500, not used for tuning (400) | 67.8 | 70.2 | +2.5 (−0.2 to +5.5) | 22 / 12 | 0.12 |
+| MATH-500, all (500) | 70.6 | 73.4 | +2.8 (+0.2 to +5.4) | 28 / 14 | 0.044 |
+| Calculus v1 (27) | 92.6 | 92.6 | 0.0 | 0 / 0 | 1.00 |
+| All sets, without the tuning problems (627) | 64.6 | 66.0 | +1.4 (−0.8 to +3.5) | 29 / 20 | 0.25 |
+
+- **The MATH-500 gain is borderline.** It is one of several comparisons, and it disappears into chance without the tuning problems. The index holds only calculus, so better calculus passages are an unlikely reason for it.
+- **Nearly every problem got different passages.** The top 3 texts are identical for 0 of 27, 32 of 200 and 95 of 500 problems. That changes the answer's wording, and some problems flip right or wrong from that alone.
 
 ### Why passages don't help
 
-These are patterns, not proven causes.
+These are patterns, not proven causes. The first two come from reading the runs on the old index.
 
 - **The passages are often not about the problem.** For the derivative of x³ sin(x), search found partial derivatives, logarithmic differentiation and the chain rule, but not the product rule. Keyword search cannot see what a problem needs.
 - **The model rarely lacks a formula.** In the 13 `calculus_v2` problems that RAG broke, the mistakes are mostly slips in algebra or a wrong setup, which a passage cannot fix.
-- **Answers get shorter:** 822 tokens on average against 978 on `calculus_v2`. Shorter work leaves more room for slips.
-- **The "ignore them" instruction works.** The model mentions the passages in at most 3 of 200 (`calculus_v2`) and 2 of 500 (MATH-500) answers, and no longer refuses because the passages are off topic.
+- **Answers get shorter:** 785 tokens on average against 978 on `calculus_v2`. Shorter work leaves more room for slips.
+- **The "ignore them" instruction works.** The model mentions the passages in at most 1 of 727 answers. It no longer refuses because the passages are off topic.
 
 ### Labels
 
 | Label | `calculus_v2` right | MATH-500 right | Calculus v1 right |
 | --- | --- | --- | --- |
-| `verified` | 29/31 | 45/46 | 17/17 |
-| `disagree` | 52/107 | 128/159 | 4/6 |
-| `unchecked` | 28/62 | 180/293 | 4/4 |
+| `verified` | 29/30 | 46/48 | 17/17 |
+| `disagree` | 52/108 | 139/159 | 4/6 |
+| `unchecked` | 27/62 | 182/292 | 4/4 |
 
-**91 of 94 `verified` answers are right.** The three wrong ones (`ug-0805`, `ug-0998`, `algebra/1837`) happened because SymPy was given the wrong problem and made the same mistake as the model.
+**92 of 95 `verified` answers are right.** In the three wrong ones (`ug-0998`, `algebra/1837`, `prealgebra/1787`), SymPy was given the wrong problem and got the same wrong answer as the model.
 
 ### How the prompt was chosen
 
-Ten options were tried on 200 practice problems: 100 UGMathBench problems that are not in `calculus_v2`, and the 100-problem MATH-500 sample. Nothing was tuned on `calculus_v2`, calculus v1 or the other 400 MATH-500 problems.
+Ten options were tried, on the old index, with 200 practice problems: 100 UGMathBench problems that are not in `calculus_v2`, and the 100-problem MATH-500 sample. Nothing was tuned on `calculus_v2`, calculus v1 or the other 400 MATH-500 problems.
 
 | Option | Calculus (100) | MATH-500 sample (100) | Total |
 | --- | --- | --- | --- |
@@ -335,13 +350,14 @@ Ten options were tried on 200 practice problems: 100 UGMathBench problems that a
 ### Limits of this result
 
 - One seed, one model (4B parameters), keyword search only, calculus textbooks only.
-- The code was not committed when it ran (`66724bb` with local changes).
-- Two MATH-500 problems (`number_theory/417`, `number_theory/1032`) ended in an Ollama error, "token repeat limit reached", and count as wrong. The app would report these as "model unavailable".
+- The no-passages and old-index runs used earlier code (`66724bb` with local changes for the old index). The answering prompt and settings are the same.
+- The prompt was chosen on the old index and was not tuned again.
+- One MATH-500 problem (`number_theory/417`) ended in an Ollama error, "token repeat limit reached", and counts as wrong. The app would report it as "model unavailable". The old-index run had two (also `number_theory/1032`).
 - A first tuning round was thrown away: a typo in the tuning script asked for `oxed{}` instead of `\boxed{}`. Only the old-prompt rows were kept, since that prompt does not use the line.
 - A grader crash on answers with an unsolved integral was found and fixed during tuning. Such an answer now counts as wrong.
-- The index was built with the parser from before pull request 8 (better table and symbol parsing). With that parser, the top 3 passages are the same for only 104 of the 200 `calculus_v2` problems, so these numbers must be measured again after rebuilding the index.
+- The index was built from osbooks-calculus-bundle `018da4d` (4421 chunks). `SOURCES.md` lists the older `8dbc2ce`. Search finds the same top 3 passages with either one for 697 of the 727 problems.
 
-Run folders: `rag-app-v2-full`, `rag-app-math500-full`, `rag-app-calculus-full`, `v2-rag-old-prompt`. Compared with `v2-app-full`, `proto-math500-solve_first`, `app-calculus-full` and `math500-rag-gemma3-4b-rtx4060`.
+Run folders: `rag-newindex-v2-full`, `rag-newindex-math500-full`, `rag-newindex-calculus-full` (rebuilt index); `rag-app-v2-full`, `rag-app-math500-full`, `rag-app-calculus-full` (old index); `v2-rag-old-prompt` (old prompt). Compared with `v2-app-full`, `proto-math500-solve_first`, `app-calculus-full` and `math500-rag-gemma3-4b-rtx4060`.
 
 ## Recommendations for the system (application code)
 
@@ -417,7 +433,7 @@ application, `full` runs the new design and gives different results.
 
 ## Next steps
 
-- **Rebuild the index with the new parser and repeat the RAG runs,** calculus books only first. Test the other textbooks separately.
+- **Test the other textbooks from pull request 8.** The rebuilt index holds only the calculus books.
 - **Try better search** (embeddings plus keywords). Passages can only help if they match what the problem needs.
 - **Run `full` from `main` on `calculus_v2`.** The set is ready and has room to show a gain. This answers "does it help" in H2flow's own domain.
 - **Repeat the `calculus_v2` runs with more seeds,** on committed code.

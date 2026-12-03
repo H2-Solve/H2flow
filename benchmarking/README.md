@@ -18,7 +18,7 @@ The first target is **`gemma3:4b`** (Ollama). Any Ollama model can be passed wit
 
 **Latest results** (`base`, `rag` and `full`, `gemma3:4b`): [RESULTS.md](RESULTS.md). On MATH-500, `base` 71.2%, `rag` 64.4%,
 `full` 26.9%; on calculus v1, 100%, 92.6% and 66.7%. The unofficial `solve_first` prototype scored 72.8% and 100%.
-The app with textbook passages (unofficial) scored 70.6% and 92.6%, and 54.5% on `calculus_v2` (`base`: 56.5%).
+The app with textbook passages (unofficial) scored 73.4% and 92.6%, and 54.0% on `calculus_v2` (`base`: 56.5%).
 On the harder `calculus_v2`, `base` scored 56.5% (unofficial, one seed); `full` from `main` has not been run on it.
 The experimental `full` on this branch gave the same answers as `base`.
 
