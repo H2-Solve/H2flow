@@ -1,83 +1,97 @@
 [
   {
+    "book": "calculus-volume-1",
     "question": "power rule",
     "expect": [
       "m53575"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "quotient rule",
     "expect": [
       "m53575"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "constant multiple rule",
     "expect": [
       "m53575"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "chain rule",
     "expect": [
       "m53581"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "second derivative test",
     "expect": [
       "m53613"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "optimization problems closed bounded interval",
     "expect": [
       "m53614"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "work done by a force",
     "expect": [
       "m53648"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "domain of a function",
     "expect": [
       "m53477"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "derivative of the exponential function",
     "expect": [
       "m53586"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "derivative of x squared",
     "expect": [
       "m53575"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "how do I differentiate a quotient of two functions",
     "expect": [
       "m53575"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "what is the derivative of e to the x",
     "expect": [
       "m53586"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "how much work does it take to move an object with a constant force",
     "expect": [
       "m53648"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "slope of a curve at a point",
     "expect": [
       "m53495",
@@ -85,6 +99,7 @@
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "how fast is something changing at an instant",
     "expect": [
       "m53495",
@@ -92,6 +107,7 @@
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "area under a curve",
     "expect": [
       "m53624",
@@ -99,18 +115,21 @@
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "derivative of sin x",
     "expect": [
       "m53578"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "derivative of ln x",
     "expect": [
       "m53586"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "integral of 1/x",
     "expect": [
       "m53635",
@@ -118,12 +137,14 @@
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "how to do u substitution",
     "expect": [
       "m53634"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "what is a limit",
     "expect": [
       "m53491",
@@ -131,30 +152,35 @@
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "what does it mean for a function to be continuous",
     "expect": [
       "m53489"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "limit as x goes to infinity",
     "expect": [
       "m53596"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "when is a function concave up",
     "expect": [
       "m53613"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "water level rising as a tank fills",
     "expect": [
       "m53604"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "volume of a solid of revolution",
     "expect": [
       "m53642",
@@ -162,10 +188,232 @@
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "how long until a population doubles",
     "expect": [
       "m53651",
       "m53481"
+    ]
+  },
+  {
+    "book": "algebra-and-trigonometry-2e",
+    "question": "how do I solve a quadratic equation",
+    "expect": [
+      "m51256",
+      "m51274"
+    ]
+  },
+  {
+    "book": "algebra-and-trigonometry-2e",
+    "question": "what is the vertex of a parabola",
+    "expect": [
+      "m51274",
+      "m49440"
+    ]
+  },
+  {
+    "book": "algebra-and-trigonometry-2e",
+    "question": "how to find the inverse of a function",
+    "expect": [
+      "m51268",
+      "m51280"
+    ]
+  },
+  {
+    "book": "algebra-and-trigonometry-2e",
+    "question": "solve two equations with two unknowns",
+    "expect": [
+      "m49420"
+    ]
+  },
+  {
+    "book": "algebra-and-trigonometry-2e",
+    "question": "convert degrees to radians",
+    "expect": [
+      "m51283"
+    ]
+  },
+  {
+    "book": "algebra-and-trigonometry-2e",
+    "question": "what are sine and cosine on the unit circle",
+    "expect": [
+      "m51285"
+    ]
+  },
+  {
+    "book": "algebra-and-trigonometry-2e",
+    "question": "find a side of a triangle that has no right angle",
+    "expect": [
+      "m49404",
+      "m49405"
+    ]
+  },
+  {
+    "book": "algebra-and-trigonometry-2e",
+    "question": "how do you add and multiply matrices",
+    "expect": [
+      "m49433"
+    ]
+  },
+  {
+    "book": "algebra-and-trigonometry-2e",
+    "question": "how to factor a trinomial",
+    "expect": [
+      "m51247"
+    ]
+  },
+  {
+    "book": "algebra-and-trigonometry-2e",
+    "question": "what is a logarithm",
+    "expect": [
+      "m49363"
+    ]
+  },
+  {
+    "book": "algebra-and-trigonometry-2e",
+    "question": "find the sum of an arithmetic sequence",
+    "expect": [
+      "m49445",
+      "m49447"
+    ]
+  },
+  {
+    "book": "algebra-and-trigonometry-2e",
+    "question": "what is the square root of negative one",
+    "expect": [
+      "m51255"
+    ]
+  },
+  {
+    "book": "precalculus-2e",
+    "question": "find a limit from a table of values",
+    "expect": [
+      "m49452"
+    ]
+  },
+  {
+    "book": "precalculus-2e",
+    "question": "slope of a tangent line as a rate of change",
+    "expect": [
+      "m49455"
+    ]
+  },
+  {
+    "book": "precalculus-2e",
+    "question": "model a periodic situation like tides with a sine wave",
+    "expect": [
+      "m49399"
+    ]
+  },
+  {
+    "book": "precalculus-2e",
+    "question": "graph a line from slope and intercept",
+    "expect": [
+      "m50389",
+      "m49324"
+    ]
+  },
+  {
+    "book": "prealgebra-2e",
+    "question": "how do I add fractions with different denominators",
+    "expect": [
+      "m81289"
+    ]
+  },
+  {
+    "book": "prealgebra-2e",
+    "question": "what is the least common multiple",
+    "expect": [
+      "m81273"
+    ]
+  },
+  {
+    "book": "prealgebra-2e",
+    "question": "find a percent of a number",
+    "expect": [
+      "m81306",
+      "m81313"
+    ]
+  },
+  {
+    "book": "prealgebra-2e",
+    "question": "multiply negative numbers",
+    "expect": [
+      "m81278"
+    ]
+  },
+  {
+    "book": "prealgebra-2e",
+    "question": "order of operations",
+    "expect": [
+      "m81268",
+      "m81270"
+    ]
+  },
+  {
+    "book": "prealgebra-2e",
+    "question": "area of a circle",
+    "expect": [
+      "m81327"
+    ]
+  },
+  {
+    "book": "introductory-statistics-2e",
+    "question": "what is standard deviation",
+    "expect": [
+      "m46922",
+      "m46959"
+    ]
+  },
+  {
+    "book": "introductory-statistics-2e",
+    "question": "how to find the median",
+    "expect": [
+      "m46928"
+    ]
+  },
+  {
+    "book": "introductory-statistics-2e",
+    "question": "how do I read a box plot",
+    "expect": [
+      "m46920"
+    ]
+  },
+  {
+    "book": "introductory-statistics-2e",
+    "question": "z score",
+    "expect": [
+      "m46980",
+      "m46973"
+    ]
+  },
+  {
+    "book": "introductory-statistics-2e",
+    "question": "what is a null hypothesis",
+    "expect": [
+      "m47033"
+    ]
+  },
+  {
+    "book": "introductory-statistics-2e",
+    "question": "chi square test for independence",
+    "expect": [
+      "m47077"
+    ]
+  },
+  {
+    "book": "introductory-statistics-2e",
+    "question": "correlation coefficient",
+    "expect": [
+      "m47111",
+      "m47117"
+    ]
+  },
+  {
+    "book": "introductory-statistics-2e",
+    "question": "confidence interval for a population proportion",
+    "expect": [
+      "m46999"
     ]
   }
 ]

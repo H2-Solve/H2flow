@@ -267,7 +267,7 @@ The design choices, full protocol, output formats and benchmark TODOs are in [be
 - On the holdout questions the right section comes first only 4 times out of 9 (MRR 0.51). The remaining misses depend on meaning
   rather than keywords ("dy/dx with x and y mixed" → implicit differentiation). The next step is hybrid search, combining
   embeddings with the current keyword search.
-- Tables in the textbook are skipped during parsing.
+- Tables are indexed as text (`[Table] x | y ; 1 | 4`); tables longer than 1,500 characters are cut and say how many rows were left out.
 
 **Project setup**
 - `sympy` is missing from `requirements.txt`. The dependencies are split between `requirements.txt` and `search/requirements.txt`.

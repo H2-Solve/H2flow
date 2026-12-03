@@ -1,5 +1,6 @@
 [
   {
+    "book": "calculus-volume-1",
     "question": "equation of the tangent line to a curve",
     "expect": [
       "m53495",
@@ -8,12 +9,14 @@
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "find dy/dx when x and y are mixed together in one equation",
     "expect": [
       "m53585"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "indeterminate form 0/0 limit",
     "expect": [
       "m53619",
@@ -22,39 +25,146 @@
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "how are derivatives and integrals related",
     "expect": [
       "m53632"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "estimate a root of an equation by iteration",
     "expect": [
       "m53620"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "length of a curve",
     "expect": [
       "m53644"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "center of mass of a thin plate",
     "expect": [
       "m53649"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "approximate a function with a tangent line near a point",
     "expect": [
       "m53605"
     ]
   },
   {
+    "book": "calculus-volume-1",
     "question": "average value of a function",
     "expect": [
       "m53631"
+    ]
+  },
+  {
+    "book": "algebra-and-trigonometry-2e",
+    "question": "how do I solve an absolute value inequality",
+    "expect": [
+      "m51259"
+    ]
+  },
+  {
+    "book": "algebra-and-trigonometry-2e",
+    "question": "how to find the domain of a function",
+    "expect": [
+      "m51262"
+    ]
+  },
+  {
+    "book": "algebra-and-trigonometry-2e",
+    "question": "remainder when dividing polynomials",
+    "expect": [
+      "m51277",
+      "m51278"
+    ]
+  },
+  {
+    "book": "algebra-and-trigonometry-2e",
+    "question": "equation of an ellipse with foci",
+    "expect": [
+      "m49438"
+    ]
+  },
+  {
+    "book": "precalculus-2e",
+    "question": "what makes a function continuous at a point",
+    "expect": [
+      "m49454"
+    ]
+  },
+  {
+    "book": "precalculus-2e",
+    "question": "limit of a sum or product of functions",
+    "expect": [
+      "m49453"
+    ]
+  },
+  {
+    "book": "prealgebra-2e",
+    "question": "how do I turn a decimal into a fraction",
+    "expect": [
+      "m81298"
+    ]
+  },
+  {
+    "book": "prealgebra-2e",
+    "question": "what is the slope of a line",
+    "expect": [
+      "m81354"
+    ]
+  },
+  {
+    "book": "prealgebra-2e",
+    "question": "Pythagorean theorem",
+    "expect": [
+      "m81326"
+    ]
+  },
+  {
+    "book": "introductory-statistics-2e",
+    "question": "probability of exactly k successes in n trials",
+    "expect": [
+      "m46950"
+    ]
+  },
+  {
+    "book": "introductory-statistics-2e",
+    "question": "what does the central limit theorem say about sample means",
+    "expect": [
+      "m46994",
+      "m46992"
+    ]
+  },
+  {
+    "book": "introductory-statistics-2e",
+    "question": "wrongly rejecting a true null hypothesis",
+    "expect": [
+      "m47029"
+    ]
+  },
+  {
+    "book": "introductory-statistics-2e",
+    "question": "compare the means of three groups",
+    "expect": [
+      "m47124"
+    ]
+  },
+  {
+    "book": "introductory-statistics-2e",
+    "question": "line of best fit",
+    "expect": [
+      "m47117",
+      "m47109"
     ]
   }
 ]

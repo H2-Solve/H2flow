@@ -24,7 +24,7 @@ def test_demote_wraps_the_query_in_a_boosting_query():
     assert q["boosting"]["positive"] == {"match": {"text": "power rule"}}
     assert q["boosting"]["negative_boost"] == 0.3
     phrases = [c["match_phrase"]["section"] for c in q["boosting"]["negative"]["bool"]["should"]]
-    assert phrases == ["Exercises", "Glossary"]
+    assert phrases == ["Exercises", "Glossary", "Homework"]
     q2 = build_query("x", ["text", "section"], demote=0.5)
     assert "multi_match" in q2["boosting"]["positive"]
 
@@ -37,7 +37,7 @@ def test_parse_fields():
 def test_describe_search():
     assert describe_search(None, "most_fields") == "text only (match)"
     assert describe_search(["text", "section^3"], "most_fields") == "text,section^3 [most_fields]"
-    assert describe_search(None, "most_fields", 0.3) == "text only (match), demote exercises/glossary x0.3"
+    assert describe_search(None, "most_fields", 0.3) == "text only (match), demote exercises/glossary/homework x0.3"
 
 
 def test_section_field_finds_chunks_the_text_alone_misses(review_index):
