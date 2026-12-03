@@ -199,7 +199,7 @@ On the older sets, the experimental app scored 27 of 27 on calculus v1 and 83% o
 | `unchecked` | 61 | 26 (43%, CI 31–55) |
 
 - **`verified` is reliable so far, but rare.** It covers 14.5% of the problems, and 16 of the 29 are differentiation.
-- **One `verified` label was luck.** In `ug-0115`, SymPy worked on a different question and its result still matched the answer. A wrong answer could be labelled the same way.
+- **One `verified` label was luck.** In `ug-0115`, SymPy worked on a different question and its result still matched the answer. A wrong answer could be labelled the same way. The check has since been tightened: relabelling the saved answers gives 28 `verified`, all right, and `ug-0115` is `unchecked`. The table shows the labels as run.
 - **`disagree` is not a useful warning.** The intent model often gives SymPy the wrong calculation, especially for word problems.
 - **SymPy should not override the model.** On the 110 disagreements, using SymPy's answer would fix about 7 and break about 56. Five of the 7 were found by the grader and 2 by hand (`ug-0603`, `ug-0608`).
 - **Why answers go `unchecked`:** 24 of the 61 were marked unsupported by intent extraction, 6 hit SymPy's time limit and 5 were cut off. The other 26 have various causes, mostly input SymPy could not read.
@@ -240,7 +240,7 @@ Counting those six as right would give 119 of 200 (59.5%).
 - Not every answer key was solved again. Some were checked while reading.
 - The problems are public, so the model may have seen them.
 - 29 `verified` answers are too few to promise the label is always right.
-- The experimental app's live web page was not tested.
+- After this run the app code changed (safer parsing, stricter check, API). The answering step did not change, and relabelling all 327 saved answers changed only 5 labels: 3 in calculus_v2 and 2 in the MATH-500 sample. All 61 answers now labelled `verified` are right.
 
 Run folders: `v2-base`, `v2-app-full`. Also `app-calculus-full` and `app-math500_subset100-full`. Same model, machine and settings as [the prototype](#prototype-solve-first-check-second) (Ollama 0.40.19, temperature 0, seed 0).
 

@@ -8,19 +8,16 @@ swap those module attributes for HarnessModel objects, then put the originals ba
     num_ctx / num_predict, a recorded seed, token counts, latency and truncation;
   - each model keeps the system's own temperature (read from the original object), so the
     arm measures the system as configured, not the CLI --temperature;
-  - the prompts, retrieval, SymPy check and retry loop are the system's, unchanged.
+  - the prompts, retrieval and SymPy check are the system's, unchanged.
 
 Seeds: call n of an attempt (n = 0, 1, ...) uses seed + 1000 * n. The first call therefore uses
-the same seed as the base arm, and retries get different seeds, as they would in the deployed
-system (where Ollama picks a random seed per call). With one fixed seed, retries 2 and 3 would
-send the same prompt with the same seed and repeat retry 1 word for word.
+the same seed as the base arm.
 """
 
 from __future__ import annotations
 
 import concurrent.futures as cf
 import os
-import re
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -249,35 +246,3 @@ class SympyPool:
             self._pool.shutdown(wait=False, cancel_futures=True)
             self._pool = None
             raise SympyTimeout(f"SymPy exceeded {self.timeout_s}s") from None
-
-
-# ---------- reading the system's FINAL_ANSWER for the grader ----------
-
-_FINAL = re.compile(r"FINAL_ANSWER:\s*(.+)", re.IGNORECASE)
-
-
-def final_answer_boxed(text: str) -> str | None:
-    """'FINAL_ANSWER: x**2*exp(x)' -> '\\boxed{x^{2} e^{x}}', or None if there is none or it won't parse.
-
-    The system writes its final answer in Python/SymPy syntax, which Math-Verify does not read
-    reliably, so it is converted to LaTeX here. This uses SymPy's own parser, not verification.py,
-    so the grader stays independent of the system's checking code. Like the system, it reads the
-    first FINAL_ANSWER line and drops a trailing "+ C".
-    """
-    match = _FINAL.search(text or "")
-    if not match:
-        return None
-    answer = re.sub(r"\+\s*[cC]\b", "", match.group(1).strip().strip("`$*.")).strip()
-    import sympy as sp
-    from sympy.parsing.sympy_parser import (convert_xor, implicit_multiplication_application, parse_expr,
-                                            standard_transformations)
-
-    try:
-        expr = parse_expr(answer, local_dict={"e": sp.E, "E": sp.E, "pi": sp.pi, "oo": sp.oo},
-                          transformations=standard_transformations + (implicit_multiplication_application,
-                                                                      convert_xor))
-        if isinstance(expr, (list, tuple, set)):
-            expr = sp.FiniteSet(*expr)
-        return "\\boxed{" + sp.latex(expr, ln_notation=True) + "}"
-    except Exception:
-        return None

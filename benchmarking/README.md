@@ -327,7 +327,7 @@ Published Gemma 3 4B scores (for calibration, not comparison):
 - [ ] Re-run `full` on both sets once the system changes recommended in [RESULTS.md](RESULTS.md#recommendations-for-the-system-application-code) land.
 
 **Blocked on system code** (benchmark side ready; each item names what the system has to provide):
-- [ ] Optional API mode for `full`, posting to `POST /api/v1/questions` once the API (`dylan/backend-api-starter`) is merged.
+- [ ] Optional API mode for `full`, posting to `POST /api/rag` (`ui/connector.py`).
 - [ ] `sympy` arm: token counts for the intent call, and running it with models other than `gemma3:4b`. Both need `verification.py` to expose them.
 
 **Benchmark side:**

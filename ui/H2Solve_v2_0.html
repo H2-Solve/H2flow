@@ -563,7 +563,10 @@ function FinalAnswer({ latex, verified = false }) {
 }
 
 // Collapsed by default: excerpts are long and would push the answer off screen.
-function Sources({ citations }) {
+function Sources({ citations, available }) {
+  if (!available) {
+    return <div className="no-sources">Textbook sources are unavailable right now.</div>;
+  }
   if (citations.length === 0) {
     return <div className="no-sources">No textbook sources found.</div>;
   }
@@ -589,7 +592,7 @@ function Sources({ citations }) {
   );
 }
 
-// `footer` (e.g. the RAG sources) goes below the final-answer box.
+// `footer` (e.g. the textbook sources) goes below the final-answer box.
 function ResultBody({ text, latex, verified = false, footer }) {
   if (!text) {
     return <div className="result-body empty">Results will appear here after you press Calculate.</div>;
@@ -611,7 +614,7 @@ function App() {
   const [ragResult, setRagResult] = useState('');
   const [defaultLatex, setDefaultLatex] = useState('');
   const [ragLatex, setRagLatex] = useState('');
-  const [ragSources, setRagSources] = useState(null); // citations array once an answer arrives
+  const [ragSources, setRagSources] = useState(null); // {citations, available} once an answer arrives
   const [ragVerified, setRagVerified] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -669,7 +672,7 @@ function App() {
     // No timeout: gemma3:4b can take a minute or more on a CPU.
     setLoading(true);
     setDefaultResult('Working… (the base model can take a minute)');
-    setRagResult('Working… (searching the textbook and checking the answer; this can take a few minutes)');
+    setRagResult('Working… (solving, then checking with SymPy; this can take a few minutes)');
     const basePromise = postJSON('/api/base', { question: trimmedPrompt, categories: selected })
       .then((data) => {
         setModelName(data.model || BASE_MODEL);
@@ -682,16 +685,16 @@ function App() {
       })
       .catch((err) => setDefaultResult(`Error: ${err.message}`));
 
-    const ragPromise = postJSON('/api/rag', {
-      question: trimmedPrompt,
-      categories: selected,
-      top_k: 5,
-    })
+    const ragPromise = postJSON('/api/rag', { question: trimmedPrompt, categories: selected, top_k: 5 })
       .then((data) => {
-        setRagResult(`${data.answer}\n\n— ${data.latency_s}s`);
+        setRagResult(
+          data.answer +
+          `\n\n— ${data.latency_s}s` +
+          (data.truncated ? ' (answer was cut off at the length limit)' : '')
+        );
         setRagLatex(data.final_latex || '');
         setRagVerified(data.verified === true);
-        setRagSources(data.citations || []);
+        setRagSources({ citations: data.citations || [], available: data.sources_available === true });
       })
       .catch((err) => setRagResult(`Error: ${err.message}`));
 
@@ -717,7 +720,7 @@ function App() {
               </button>
             </div>
             <p className="field-hint">
-              Pick one or more types to help the RAG model retrieve the right textbook material.
+              Pick one or more problem types.
             </p>
 
             <div className="chip-row">
@@ -763,14 +766,14 @@ function App() {
               style={{ '--mix-color': mixColor }}
             >
               <div className="card-label">
-                <span className="title">RAG LLM Result</span>
-                <span className="result-badge rag">RAG-enhanced</span>
+                <span className="title">H2flow Result</span>
+                <span className="result-badge rag">SymPy-checked</span>
               </div>
               <ResultBody
                 text={ragResult}
                 latex={ragLatex}
                 verified={ragVerified}
-                footer={ragSources && <Sources citations={ragSources} />}
+                footer={ragSources && <Sources {...ragSources} />}
               />
             </div>
           </div>

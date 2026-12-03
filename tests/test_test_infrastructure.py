@@ -50,7 +50,7 @@ def test_explicit_unavailable_server_is_an_error_for_original_integrations(tmp_p
     assert "4 errors" in result.stdout
 
 
-def test_temporary_index_is_removed_after_an_assertion_failure(review_es_client, tmp_path):
+def test_temporary_index_is_removed_after_an_assertion_failure(review_es_client, review_es_url, tmp_path):
     index_file = tmp_path / "created-index.txt"
     (tmp_path / "test_failure.py").write_text(
         "import os\nfrom pathlib import Path\n"
@@ -61,7 +61,7 @@ def test_temporary_index_is_removed_after_an_assertion_failure(review_es_client,
     )
     result = run_tests(
         tmp_path,
-        os.environ.get("H2FLOW_TEST_ES_URL", "http://localhost:9200"),
+        review_es_url,
         "test_failure.py",
         extra_env={"H2FLOW_CREATED_INDEX_FILE": str(index_file)},
     )

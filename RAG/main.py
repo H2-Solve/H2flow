@@ -42,7 +42,8 @@ solver_llm = ChatOllama(
     model="gemma3:4b",
     temperature=0,
     num_ctx=8192,
-    num_predict=4096
+    num_predict=4096,
+    client_kwargs={"timeout": 300}
 )
 
 SOLVE_PROMPT = r"""{question}
@@ -58,18 +59,20 @@ class VerifiedAnswer:
     truth: str | None = None   # SymPy's answer, for logs
     reason: str | None = None  # why it is unchecked
     intent: dict | None = None
+    truncated: bool = False    # the answer hit the length limit
 
     @property
     def verified(self) -> bool:
         return self.label == "verified"
 
 
-def get_documents(query: str, top_k: int = 5, index: str | None = None) -> list[dict]:
+def get_documents(query: str, top_k: int = 5, index: str | None = None, es=None) -> list[dict]:
     """Retrieve textbook chunks from Elasticsearch for a user question."""
     return retrieve_documents(
         query,
         top_k=top_k,
         index=index or os.environ.get("H2FLOW_ES_INDEX", "textbook-chunks"),
+        **({"es": es} if es is not None else {}),
     )
 
 
@@ -139,7 +142,7 @@ def rag_with_verification(
     text = str(getattr(response, "content", response))
     metadata = getattr(response, "response_metadata", None) or {}
     if metadata.get("done_reason") == "length":
-        return VerifiedAnswer(text, "unchecked", reason="the answer was cut off")
+        return VerifiedAnswer(text, "unchecked", reason="the answer was cut off", truncated=True)
 
     intent = None
     try:

@@ -42,13 +42,13 @@ def test_parser_preserves_decimal_logarithm_bases(base, expected):
 
 
 @pytest.fixture(scope="module")
-def math_index():
+def math_index(review_es_url):
     Elasticsearch = pytest.importorskip("elasticsearch").Elasticsearch
     from search.index import bulk_index, create_index
 
     test_url = os.environ.get("H2FLOW_TEST_ES_URL")
     client = Elasticsearch(
-        test_url or "http://localhost:9200", request_timeout=2, max_retries=0
+        review_es_url, request_timeout=2, max_retries=0
     )
     try:
         if not client.ping():

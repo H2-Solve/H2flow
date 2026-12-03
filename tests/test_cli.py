@@ -10,9 +10,9 @@ import pytest
 
 
 @pytest.mark.parametrize("connection", ["environment", "flag"])
-def test_commands_share_the_configured_endpoint(review_index, tmp_path, connection):
+def test_commands_share_the_configured_endpoint(review_index, review_es_url, tmp_path, connection):
     client, index = review_index
-    endpoint = os.environ.get("H2FLOW_TEST_ES_URL", "http://localhost:9200")
+    endpoint = review_es_url
     env = os.environ.copy()
     env["H2FLOW_ES_URL"] = endpoint if connection == "environment" else "http://127.0.0.1:1"
     flags = ["--es-url", endpoint] if connection == "flag" else []

@@ -5,19 +5,23 @@ check_answer() labels an answer; it never changes it and never raises:
   disagree    SymPy got a different answer (usually because the intent was extracted wrongly)
   unchecked   SymPy could not help: unsupported, bad intent, crash, timeout, no boxed answer
 
-SymPy runs in a child process, because a hard integral can run forever.
+SymPy runs in a child process with a time and memory limit, because a hard integral can run forever.
 """
 
 from __future__ import annotations
 
 import concurrent.futures as cf
+import multiprocessing
+import os
 import re
+import sys
 import threading
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass
 
 OPERATIONS = {"derivative", "integral", "limit", "solve", "simplify", "evaluate"}
 TIMEOUT_S = 30
+MEMORY_LIMIT_MB = 1024
 
 
 @dataclass
@@ -81,7 +85,8 @@ def _compare(intent: dict, boxed: str) -> Check:
         truth = values[0] if len(values) == 1 else sp.FiniteSet(*values)
     if not isinstance(truth, sp.Basic):
         return Check("unchecked", text, "SymPy gave no answer")
-    if truth.has(sp.nan, sp.zoo, sp.Integral, sp.Limit):
+    # A Piecewise lists its cases, and Math-Verify can match an answer to one of them by luck
+    if truth.has(sp.nan, sp.zoo, sp.Integral, sp.Limit, sp.Derivative, sp.Piecewise):
         return Check("unchecked", text, "SymPy did not finish the calculation")
     if intent["operation"] == "integral" and intent.get("lower_bound") is None:
         boxed = re.sub(r"\+\s*[cC]\b", "", boxed)  # constant of integration
@@ -93,6 +98,45 @@ def _compare(intent: dict, boxed: str) -> Check:
         return Check("unchecked", text, "an answer could not be read")
     same = math_verify.verify(parsed_truth, parsed_answer, timeout_seconds=None)
     return Check("verified" if same else "disagree", text)
+
+
+def _limit_memory(megabytes: int = MEMORY_LIMIT_MB) -> None:
+    """A formula like 10**10**10 gets a MemoryError instead of the whole computer's memory."""
+    limit = megabytes * 1024 * 1024
+    if sys.platform != "win32":
+        import resource
+
+        resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    class Limits(ctypes.Structure):  # JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+        _fields_ = [("times", ctypes.c_int64 * 2), ("flags", wintypes.DWORD), ("working_set", ctypes.c_size_t * 2),
+                    ("processes", wintypes.DWORD), ("affinity", ctypes.c_size_t), ("priority", wintypes.DWORD * 2),
+                    ("io", ctypes.c_uint64 * 6), ("process_memory", ctypes.c_size_t), ("other", ctypes.c_size_t * 3)]
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateJobObjectW.restype = kernel.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel.CreateJobObjectW.argtypes = [wintypes.LPVOID, wintypes.LPCWSTR]
+    kernel.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD]
+    kernel.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    job = kernel.CreateJobObjectW(None, None)
+    limits = Limits(flags=0x100, process_memory=limit)  # JOB_OBJECT_LIMIT_PROCESS_MEMORY
+    if not (kernel.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits))
+            and kernel.AssignProcessToJobObject(job, kernel.GetCurrentProcess())):
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
+def _start_child() -> None:
+    """Runs once in the child process: limit its memory, and don't stay behind if the app is killed."""
+    _limit_memory()
+
+    def wait():
+        multiprocessing.parent_process().join()
+        os._exit(1)
+
+    threading.Thread(target=wait, daemon=True).start()
 
 
 _lock = threading.Lock()
@@ -119,7 +163,8 @@ def check_answer(intent, response: str, timeout_s: float = TIMEOUT_S) -> Check:
     with _lock:  # one check at a time, so a timeout can't kill someone else's check
         try:
             if _pool is None:
-                _pool = cf.ProcessPoolExecutor(max_workers=1)
+                _pool = cf.ProcessPoolExecutor(max_workers=1, initializer=_start_child,
+                                               mp_context=multiprocessing.get_context("spawn"))  # fork can freeze
             return _pool.submit(_compare, intent, boxed).result(timeout=timeout_s)
         except cf.TimeoutError:
             _stop_pool()

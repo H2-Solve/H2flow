@@ -312,18 +312,6 @@ def test_full_arm_returns_the_answer_with_the_systems_label(system_arm, answer, 
     assert "SymPy" not in solver_call["messages"][0]["content"]
 
 
-@pytest.mark.parametrize("text, gold", [
-    ("Steps...\nFINAL_ANSWER: x**2*exp(x)", r"x^{2} e^{x}"),
-    ("FINAL_ANSWER: `sqrt(2)/2`.", r"\frac{\sqrt{2}}{2}"),
-    ("FINAL_ANSWER: log(3) + C", r"\ln 3"),
-    ("FINAL_ANSWER: [-2, 2]", r"\left\{-2, 2\right\}"),
-])
-def test_final_answer_is_converted_for_the_grader(text, gold):
-    from benchmarking.arms._system import final_answer_boxed
-
-    assert grade(gold, final_answer_boxed(text))["outcome"] == "correct"
-
-
 # ---------- answer extraction (grading aid for unboxed answers) ----------
 
 def test_needs_extraction_only_for_plain_text_answers():

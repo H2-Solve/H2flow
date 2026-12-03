@@ -35,8 +35,7 @@ The page shows only "verified". The other two labels are not useful warnings (se
 | Textbook ingest, indexing, retrieval, evaluation | `search/`, `eval/` | On main |
 | SymPy verification | `verification.py`, `answer_check.py`, `intent_extraction_prompt.txt` | `answer_check.py` is experimental; the rest is on main (basic operations) |
 | RAG prompting and generation | `RAG/main.py` | Experimental: solve first, check second |
-| HTTP API | `backend/` | *(not on main: `dylan/backend-api-starter`)* |
-| Frontend UI | — | *(planned; the `Frontend` branch has no UI code yet)* |
+| Web page and its backend | `ui/` | Local page plus `ui/connector.py` |
 | Accuracy benchmarking (raw model vs. system) | `benchmarking/` | All four arms ready; results in `benchmarking/RESULTS.md` |
 
 ## Components
@@ -74,13 +73,13 @@ Turns the OpenStax CNXML bundles (for example
   The expression is in SymPy syntax. Operations: `derivative`, `integral`, `limit`, `solve`, `simplify`, `evaluate`, `unsupported`.
 - `solve_with_sympy(intent)`: computes the correct answer. Handles derivatives of any order, optionally at a point;
   definite and indefinite integrals; one-sided and two-sided limits; solving equations; evaluating; simplifying.
-- `extract_final_answer_from_response(text)`: reads the `FINAL_ANSWER:` line from the LLM output and removes `+ C`.
-- `answers_are_equivalent(truth, answer)`: checks the two answers are equal symbolically (`simplify(truth - answer) == 0`).
+- `safe_parse(text)`: reads a formula. It accepts math only, because SymPy's parser runs its input as Python code and the input
+  comes from an LLM. Only listed math functions are allowed.
 
 ### Answer check (`answer_check.py`)
 
 - `check_answer(intent, response)`: compares the model's boxed answer with SymPy's and returns a label. It never changes the
-  answer. SymPy runs in a separate process with a 30 s limit, because a hard integral can run forever.
+  answer. SymPy runs in a separate process with limits of 30 s and 1 GB, because a hard integral can run forever.
 
 ### RAG (`RAG/main.py`)
 
@@ -89,36 +88,45 @@ Turns the OpenStax CNXML bundles (for example
 - `rag_with_verification(question)`: steps 2 to 4 above. It returns a `VerifiedAnswer` (`answer`, `label`, `verified`, and SymPy's
   result and intent for logs). It makes one answer attempt and does not search Elasticsearch.
 
-### HTTP API (`backend/`) *(not on main: `dylan/backend-api-starter`)*
+### Backend (`ui/connector.py`)
 
-A FastAPI app. The answer provider is chosen in `get_answer_service()`, which is where the RAG service plugs in.
+A FastAPI app for the page.
 
-- `GET /health`: shows only that the API process is running.
-- `POST /api/v1/questions`
+- `GET /api/model`: the model's name, or HTTP 503 if Ollama or the model is missing.
+- `POST /api/base`: the raw model's answer.
+- `POST /api/rag`: H2flow's answer.
 
   ```json
   {"question": "Find the derivative of x^3 + 2x", "top_k": 5}
   ```
 
-  `question`: 1–4000 characters, with whitespace trimmed. `top_k`: 1–10, default 5. The response:
+  `question`: 1–4000 characters. `top_k`: 1–10 sources, default 5. The response:
 
   ```json
   {
-    "status": "answered | no_sources | unsupported_demo_question",
-    "mode": "live | demo",
     "answer": "...",
-    "steps": ["..."],
-    "citations": [{"book_id": "...", "title": "...", "page": 1, "excerpt": "..."}]
+    "final_latex": "3x^2 + 2",
+    "label": "verified | disagree | unchecked",
+    "verified": true,
+    "truncated": false,
+    "citations": [{"book_id": "...", "module_id": "...", "chapter": "...", "title": "...", "section": "...", "excerpt": "..."}],
+    "sources_available": true,
+    "latency_s": 10.4,
+    "model": "gemma3:4b"
   }
   ```
 
-  Invalid input returns HTTP 422. If the answer service raises `ServiceUnavailable`, the API returns HTTP 503.
-  The branch has a `DemoAnswerService` that only answers "Solve 2x + 3 = 7", plus API tests.
+  | Problem | Result |
+  | --- | --- |
+  | Elasticsearch is down | The answer is still returned, with `sources_available: false` (search gives up after 5 s) |
+  | SymPy fails or takes over 30 s | The answer is still returned, as `unchecked` |
+  | Ollama is down or the model is missing | HTTP 503 |
+  | Invalid input | HTTP 422 |
 
 ### Frontend (`ui/`)
 
 The standalone HTML page calls `ui/connector.py` for both the base-model result and
-the SymPy-checked result. The RAG card displays related textbook
+the SymPy-checked result (`POST /api/rag`). The H2flow card displays related textbook
 source metadata and excerpts, and says "verified with SymPy" only when SymPy agrees.
 
 ## Setup
@@ -140,10 +148,8 @@ source .venv/bin/activate   # Windows: .venv\Scripts\activate
 ```
 
 ```bash
-pip install -r requirements.txt -r search/requirements.txt sympy
+pip install -r requirements.txt -r search/requirements.txt
 ```
-
-To run the API, also install `fastapi`, `uvicorn` and `httpx` *(not on main: `dylan/backend-api-starter`, `requirements-dev.txt`)*.
 
 ### Elasticsearch
 
@@ -152,7 +158,7 @@ docker compose up -d
 ```
 
 `compose.yaml` runs Elasticsearch 8.15 as a single node with security off, on **`127.0.0.1:9201`**. The code defaults to
-`http://localhost:9200`, so set the URL:
+`http://localhost:9201`; set the URL only if yours is elsewhere:
 
 ```bash
 export H2FLOW_ES_URL=http://localhost:9201
@@ -171,10 +177,10 @@ python -m search.index --bundle osbooks-calculus-bundle --list-books
 ```
 
 ```bash
-python -m search.index --bundle osbooks-calculus-bundle --book calculus-volume-1 --reset
+python -m search.index --bundle osbooks-calculus-bundle --reset
 ```
 
-Leave out `--book` to index every book in the bundle. `--outline` prints chapter > module titles, and `--fixtures` indexes only the two test modules.
+This loads every book in the bundle; add `--book calculus-volume-1` for one. `--outline` prints chapter > module titles, and `--fixtures` indexes only the two test modules.
 
 Search and evaluate:
 
@@ -202,10 +208,10 @@ RAG demo:
 python RAG/main.py
 ```
 
-API *(not on main: `dylan/backend-api-starter`)*. Interactive docs are at http://127.0.0.1:8000/docs:
+API. Interactive docs are at http://127.0.0.1:5001/docs:
 
 ```bash
-python -m uvicorn backend.main:app --reload
+python -m uvicorn ui.connector:app --port 5001
 ```
 
 ## Tests
@@ -214,15 +220,22 @@ python -m uvicorn backend.main:app --reload
 python -m pytest -q
 ```
 
-Tests that need Elasticsearch are skipped unless a test instance is configured. They create and delete their own
-throwaway indexes:
+Tests that need Elasticsearch run if it answers at `H2FLOW_ES_URL` (default `http://localhost:9201`) and are skipped if not.
+They create and delete their own throwaway indexes. To make a missing Elasticsearch a failure instead:
 
 ```bash
 H2FLOW_TEST_ES_URL=http://localhost:9201 python -m pytest -q
 ```
 
 The tests cover `search/` and `benchmarking/` (the benchmark tests need `benchmarking/requirements.txt` and use a fake
-Ollama server). API tests are in `tests/test_api.py` *(not on main: `dylan/backend-api-starter`)*.
+Ollama server), the app (`test_rag.py`, `test_verification.py`, `test_answer_check.py`) and the backend and page (`test_api.py`).
+`tests/fixtures/calculus_labels.json` holds 27 real model answers, so a change in how answers are labelled fails a test.
+
+`tests/test_integration.py` runs the whole app with the real model and textbook index. It is off by default:
+
+```bash
+H2FLOW_LIVE=1 python -m pytest -q tests/test_integration.py
+```
 
 ## Benchmarking
 
@@ -259,24 +272,18 @@ The design choices, full protocol, output formats and benchmark TODOs are in [be
 ## Outstanding issues / not yet implemented
 
 **Integration**
-- The RAG pipeline now calls `search.retrieve.get_documents`, includes textbook source metadata in its prompt, and is
-  safe to import without running a model query.
-- `rag_with_verification` (experimental) now answers first and uses SymPy only for a label. The live web page has not been tested
-  with it. The connector still needs Elasticsearch, because it looks up sources before answering.
+- `rag_with_verification` (experimental) now answers first and uses SymPy only for a label. The page was tested by hand with the real model,
+  with Elasticsearch on and off.
 - Decide with the application team whether textbook passages should help explain the finished answer.
-- The API is not merged *(`dylan/backend-api-starter`, branched from the initial commit, so it needs a rebase)*. It only has
-  the demo answer service; the live RAG adapter, timeouts, CORS origins and deployment config are still to do.
-- Citation format mismatch: the API's `Citation.page` has no source, because chunks have `module_id`/`section`/`chapter`
-  and no page numbers. The API contract needs to change.
-- No frontend yet.
+- The backend is for local use: any web page may call it, and there is no deployment config. `dylan/backend-api-starter` is an older demo
+  API that is not used.
 
 **Verification**
-- For a limit, an `evaluation_point` that is present but `null` is parsed as the string `"None"`, instead of falling back to `0`.
-- "Verified" can be luck: SymPy may solve a different problem that has the same answer (`ug-0115` in calculus_v2).
-- `answers_are_equivalent` and `extract_final_answer_from_response` are no longer used by the pipeline. The check uses Math-Verify.
+- "Verified" can be luck: SymPy may solve a different problem that has the same answer. One such case (`ug-0115` in calculus_v2) is now
+  `unchecked`, but others are possible.
 - Removing `+ C` with a regex can damage unusual answers.
-- `parse_expr` evaluates LLM output as code, so it needs to be sandboxed or restricted before the API is public.
-- The intent prompt file is read relative to the current directory.
+- `safe_parse` restricts what LLM output can run, and the check runs in a separate process with limits of
+  30 s and 1 GB.
 
 **Retrieval**
 - On the holdout questions the right section comes first only 4 times out of 9 (MRR 0.51). The remaining misses depend on meaning
@@ -285,7 +292,7 @@ The design choices, full protocol, output formats and benchmark TODOs are in [be
 - Tables in the textbook are skipped during parsing.
 
 **Project setup**
-- `sympy` is missing from `requirements.txt`. The dependencies are split between `requirements.txt` and `search/requirements.txt`.
+- The dependencies are split between `requirements.txt` and `search/requirements.txt`.
 - The default Elasticsearch URL is `http://localhost:9201`, matching `compose.yaml`; `H2FLOW_ES_URL` can override it.
 - No CI, lockfile, or agreed Python version.
 
