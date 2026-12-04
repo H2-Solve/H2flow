@@ -19,6 +19,12 @@ def test_fields_build_a_weighted_multi_match():
     assert build_query("x", ["text"])["multi_match"]["type"] == "most_fields"
 
 
+def test_skip_low_value_leaves_out_exercises_and_glossaries():
+    q = build_query("power rule", skip_low_value=True)
+    assert q["bool"]["must"] == {"match": {"text": "power rule"}}
+    assert q["bool"]["must_not"] == [{"match_phrase": {"section": s}} for s in ("Exercises", "Glossary", "Homework")]
+
+
 def test_demote_wraps_the_query_in_a_boosting_query():
     q = build_query("power rule", demote=0.3)
     assert q["boosting"]["positive"] == {"match": {"text": "power rule"}}
@@ -70,6 +76,8 @@ def test_demoted_sections_rank_lower(review_index):
     ]
     bulk_index(client, chunks, index=index)
     client.indices.refresh(index=index)
+    hits = get_documents("derivative", index=index, es=client, skip_low_value=True)
+    assert hits and not any("Exercises" in h["section"] for h in hits)
     hits = get_documents("derivative", index=index, es=client, demote=0.1)
     assert [h["module_id"] for h in hits] == ["m2", "m1"]
     assert hits[0]["score"] > hits[1]["score"]

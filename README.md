@@ -1,35 +1,38 @@
 # H2flow
 
 H2flow answers calculus questions with step-by-step explanations based on OpenStax textbooks. The answers are checked with SymPy.
-It finds the relevant textbook passages with Elasticsearch, has a local LLM (Ollama, `gemma3:4b`) write the
-explanation from those passages, and uses SymPy to compute the correct answer. If the LLM's final answer does not
-match, it tries again.
-
-> Parts that are not on `main` yet are marked *(not on main: `branch-name`)*.
+A local LLM (Ollama, `gemma3:4b`) gets the question and matching textbook passages, and its answer is always shown. SymPy then
+solves the problem separately. If both agree, the answer is labelled "verified". The passages are shown as sources.
 
 ## How it works
 
 ```text
 Frontend → FastAPI → answer service (RAG + verification)
-                         ├─ 1. Intent extraction   LLM → JSON {operation, expression, variable, ...}
-                         ├─ 2. Ground truth        SymPy solves the extracted problem
-                         ├─ 3. Retrieval           Elasticsearch → textbook chunks + citation metadata
-                         ├─ 4. Generation          LLM writes steps from the context, told the verified answer
-                         └─ 5. Verification        FINAL_ANSWER checked against SymPy; on mismatch, retry with feedback
-         ← answer + steps + citations
+                         ├─ 1. Retrieval           Elasticsearch → 3 textbook passages, no exercise lists
+                         ├─ 2. Answer              LLM solves the question, told to ignore passages that don't help
+                         ├─ 3. Intent extraction   LLM → JSON {operation, expression, variable, ...}
+                         └─ 4. Check               SymPy solves the extracted problem and labels the answer
+         ← answer + label + citations
 ```
 
-For questions with no clear formula (operation `unsupported`), the pipeline skips steps 2 and 5 and returns a
-plain retrieval-based answer.
+The label never changes the answer:
 
-| Area | Location | Status |
+| Label | Meaning |
+| --- | --- |
+| `verified` | SymPy got the same answer |
+| `disagree` | SymPy got something else, usually because step 3 misread the problem |
+| `unchecked` | SymPy could not help: unsupported question, unreadable formula, crash, timeout or cut-off answer |
+
+The page shows only "verified". An answer without it is not necessarily wrong: in our runs, about half (calculus) to most (MATH-500) of the `disagree`
+answers were right. Often SymPy had been given the wrong problem.
+
+| Area | Location | Notes |
 | --- | --- | --- |
-| Textbook ingest, indexing, retrieval, evaluation | `search/`, `eval/` | On main |
-| SymPy verification | `verification.py`, `intent_extraction_prompt.txt` | On main (basic operations) |
-| RAG prompting and generation | `RAG/main.py` | Elasticsearch retrieval and SymPy-verified retries |
-| HTTP API | `backend/` | *(not on main: `dylan/backend-api-starter`)* |
-| Frontend UI | — | *(planned; the `Frontend` branch has no UI code yet)* |
-| Accuracy benchmarking (raw model vs. system) | `benchmarking/` | Base and SymPy arms ready; RAG and full-system arms pending |
+| Textbook ingest, indexing, retrieval, evaluation | `search/`, `eval/` | |
+| SymPy verification | `verification.py`, `answer_check.py`, `intent_extraction_prompt.txt` | Basic operations |
+| RAG prompting and generation | `RAG/main.py` | Answers first, then checks |
+| Web page and its backend | `ui/` | Local page plus `ui/connector.py` |
+| Accuracy benchmarking (raw model vs. system) | `benchmarking/` | `base` and `sympy` arms ready; `rag` and `full` pending |
 
 ## Components
 
@@ -54,7 +57,8 @@ Turns the OpenStax CNXML bundles (for example
   adding duplicates.
 - **Retrieval** (`retrieve.py`): `get_documents(query, top_k=5, ...)` returns
   `[{text, book_id, title, module_id, section, chapter, excerpt, score}]`. By default it runs a plain text match. Options:
-  weighted multi-field search (`fields`, `match_type`) and demoting Exercises/Glossary chunks (`demote`).
+  weighted multi-field search (`fields`, `match_type`), and either demoting Exercises/Glossary/Homework chunks (`demote`) or
+  leaving them out (`skip_low_value`).
 - **Evaluation** (`evaluate.py`, `eval/`): reports hit@1/3/5 and MRR for 27 tuning questions (`eval/questions.json`)
   and 9 holdout questions (`eval/holdout.json`). It can save a run and compare later runs against it. Results are in
   [`eval/EXPERIMENTS.md`](eval/EXPERIMENTS.md). `eval/benchmark_pr2.py` measures parse, index and query speed on a throwaway index.
@@ -66,49 +70,63 @@ Turns the OpenStax CNXML bundles (for example
   The expression is in SymPy syntax. Operations: `derivative`, `integral`, `limit`, `solve`, `simplify`, `evaluate`, `unsupported`.
 - `solve_with_sympy(intent)`: computes the correct answer. Handles derivatives of any order, optionally at a point;
   definite and indefinite integrals; one-sided and two-sided limits; solving equations; evaluating; simplifying.
-- `extract_final_answer_from_response(text)`: reads the `FINAL_ANSWER:` line from the LLM output and removes `+ C`.
-- `answers_are_equivalent(truth, answer)`: checks the two answers are equal symbolically (`simplify(truth - answer) == 0`).
+- `safe_parse(text)`: reads a formula. It accepts math only, because SymPy's parser runs its input as Python code and the input
+  comes from an LLM. Only listed math functions are allowed.
+
+### Answer check (`answer_check.py`)
+
+- `check_answer(intent, response)`: compares the model's boxed answer with SymPy's and returns a label. It never changes the
+  answer. SymPy runs in a separate process with limits of 30 s and 1 GB, because a hard integral can run forever.
 
 ### RAG (`RAG/main.py`)
 
-- `rag(query)`: retrieve → `format_context` → prompt → `gemma3:4b` (temperature 0).
-- `verification_prompt` + `solver_llm` (temperature 0.2, so retries can differ): give the model the verified answer
-  and ask it to end with `FINAL_ANSWER: <sympy expression>`. Any retry feedback is added to this prompt.
-- `rag_with_verification(question, max_retries=3)`: the full pipeline shown above, and the function the API will call.
-  It retrieves from Elasticsearch, includes source metadata in the context, and retries generation until the
-  `FINAL_ANSWER` is equivalent to the SymPy result.
+- `rag(query)`: search results plus one model call, with no check. The page does not use it; the RAG demo does.
+- `get_passages(question)`: the 3 best chunks that are not exercise lists, homework or glossaries.
+- `PASSAGES_PROMPT` + `solver_llm` (temperature 0): the question, the passages, then the question again. Without passages
+  `SOLVE_PROMPT` is used, the same prompt as the benchmark's `base` arm.
+- `rag_with_verification(question, documents=None)`: steps 1 to 4 above. It returns a `VerifiedAnswer` (`answer`, `label`, `verified`, and SymPy's
+  result and intent for logs). It makes one answer attempt. Pass `documents` to skip the search.
 
-### HTTP API (`backend/`) *(not on main: `dylan/backend-api-starter`)*
+### Backend (`ui/connector.py`)
 
-A FastAPI app. The answer provider is chosen in `get_answer_service()`, which is where the RAG service plugs in.
+A FastAPI app for the page.
 
-- `GET /health`: shows only that the API process is running.
-- `POST /api/v1/questions`
+- `GET /api/model`: the model's name, or HTTP 503 if Ollama or the model is missing.
+- `POST /api/base`: the raw model's answer.
+- `POST /api/rag`: H2flow's answer.
 
   ```json
-  {"question": "Find the derivative of x^3 + 2x", "top_k": 5}
+  {"question": "Find the derivative of x^3 + 2x", "top_k": 3}
   ```
 
-  `question`: 1–4000 characters, with whitespace trimmed. `top_k`: 1–10, default 5. The response:
+  `question`: 1–4000 characters. `top_k`: 1–5 passages, default 3. The response:
 
   ```json
   {
-    "status": "answered | no_sources | unsupported_demo_question",
-    "mode": "live | demo",
     "answer": "...",
-    "steps": ["..."],
-    "citations": [{"book_id": "...", "title": "...", "page": 1, "excerpt": "..."}]
+    "final_latex": "3x^2 + 2",
+    "label": "verified | disagree | unchecked",
+    "verified": true,
+    "truncated": false,
+    "citations": [{"book_id": "...", "module_id": "...", "chapter": "...", "title": "...", "section": "...", "excerpt": "..."}],
+    "sources_available": true,
+    "latency_s": 10.4,
+    "model": "gemma3:4b"
   }
   ```
 
-  Invalid input returns HTTP 422. If the answer service raises `ServiceUnavailable`, the API returns HTTP 503.
-  The branch has a `DemoAnswerService` that only answers "Solve 2x + 3 = 7", plus API tests.
+  | Problem | Result |
+  | --- | --- |
+  | Elasticsearch is down | The model answers without passages, with `sources_available: false` (search gives up after 5 s) |
+  | SymPy fails or takes over 30 s | The answer is still returned, as `unchecked` |
+  | Ollama is down or the model is missing | HTTP 503 |
+  | Invalid input | HTTP 422 |
 
 ### Frontend (`ui/`)
 
 The standalone HTML page calls `ui/connector.py` for both the base-model result and
-the Elasticsearch-backed verified RAG result. The RAG card displays retrieved textbook
-source metadata and excerpts.
+the SymPy-checked result (`POST /api/rag`). The H2flow card displays the textbook
+passages the model was given, and says "verified with SymPy" only when SymPy agrees.
 
 ## Setup
 
@@ -129,10 +147,8 @@ source .venv/bin/activate   # Windows: .venv\Scripts\activate
 ```
 
 ```bash
-pip install -r requirements.txt -r search/requirements.txt sympy
+pip install -r requirements.txt -r search/requirements.txt
 ```
-
-To run the API, also install `fastapi`, `uvicorn` and `httpx` *(not on main: `dylan/backend-api-starter`, `requirements-dev.txt`)*.
 
 ### Elasticsearch
 
@@ -141,7 +157,7 @@ docker compose up -d
 ```
 
 `compose.yaml` runs Elasticsearch 8.15 as a single node with security off, on **`127.0.0.1:9201`**. The code defaults to
-`http://localhost:9200`, so set the URL:
+`http://localhost:9201`; set the URL only if yours is elsewhere:
 
 ```bash
 export H2FLOW_ES_URL=http://localhost:9201
@@ -160,10 +176,10 @@ python -m search.index --bundle osbooks-calculus-bundle --list-books
 ```
 
 ```bash
-python -m search.index --bundle osbooks-calculus-bundle --book calculus-volume-1 --reset
+python -m search.index --bundle osbooks-calculus-bundle --reset
 ```
 
-Leave out `--book` to index every book in the bundle. `--outline` prints chapter > module titles, and `--fixtures` indexes only the two test modules.
+This loads every book in the bundle; add `--book calculus-volume-1` for one. `--outline` prints chapter > module titles, and `--fixtures` indexes only the two test modules.
 
 Search and evaluate:
 
@@ -191,10 +207,10 @@ RAG demo:
 python RAG/main.py
 ```
 
-API *(not on main: `dylan/backend-api-starter`)*. Interactive docs are at http://127.0.0.1:8000/docs:
+API. Interactive docs are at http://127.0.0.1:5001/docs:
 
 ```bash
-python -m uvicorn backend.main:app --reload
+python -m uvicorn ui.connector:app --port 5001
 ```
 
 ## Tests
@@ -203,15 +219,22 @@ python -m uvicorn backend.main:app --reload
 python -m pytest -q
 ```
 
-Tests that need Elasticsearch are skipped unless a test instance is configured. They create and delete their own
-throwaway indexes:
+Tests that need Elasticsearch run if it answers at `H2FLOW_ES_URL` (default `http://localhost:9201`) and are skipped if not.
+They create and delete their own throwaway indexes. To make a missing Elasticsearch a failure instead:
 
 ```bash
 H2FLOW_TEST_ES_URL=http://localhost:9201 python -m pytest -q
 ```
 
 The tests cover `search/` and `benchmarking/` (the benchmark tests need `benchmarking/requirements.txt` and use a fake
-Ollama server). API tests are in `tests/test_api.py` *(not on main: `dylan/backend-api-starter`)*.
+Ollama server), the app (`test_rag.py`, `test_verification.py`, `test_answer_check.py`) and the backend and page (`test_api.py`).
+`tests/fixtures/calculus_labels.json` holds 27 real model answers, so a change in how answers are labelled fails a test.
+
+`tests/test_integration.py` runs the whole app with the real model and textbook index. It is off by default:
+
+```bash
+H2FLOW_LIVE=1 python -m pytest -q tests/test_integration.py
+```
 
 ## Benchmarking
 
@@ -220,9 +243,20 @@ grader for both. It reports accuracy with confidence intervals, a paired per-pro
 (LLM calls and latency).
 
 - **Arms:** `base` (raw `gemma3:4b`) and `sympy` (the intent extraction → SymPy path in `verification.py`) are ready.
-  `rag` and `full` (`rag_with_verification`) are adapters waiting on the integration items listed under Outstanding issues.
+  `rag` and `full` (`rag_with_verification`) work on the branch `experiment/solve-first-app` *(not on main)*.
 - **Datasets:** MATH-500 (general math, downloaded on first use) and a starter calculus set written for this benchmark, with
   SymPy-computed answers.
+- **Results for the current design** (one run each, unofficial; full write-up in `benchmarking/RESULTS.md` on the branch
+  `experiment/solve-first-app`):
+
+  | Problems | Same design, no passages | H2flow (with passages) | Previous RAG prompt |
+  | --- | --- | --- | --- |
+  | Harder calculus (200) | 56.5% | 54.0% | 46.5% |
+  | MATH-500, not used to choose the prompt (400) | 70.2% | 70.2% | 62.2% |
+  | Starter calculus (27) | 100% | 92.6% | 92.6% |
+
+  Passages do not raise accuracy. The gaps between the first two columns are small enough to be chance. 92 of 95 "verified"
+  answers were right. Before this design, H2flow end to end scored 26.9% on MATH-500, because it threw away answers SymPy disagreed with.
 - **Protocol:** 3 seeds at temperature 0.2. Answers are graded with Math-Verify, which is independent of the system's own
   verification code. Each run saves a manifest recording the model digest, prompt, dataset hash and machine.
 
@@ -245,23 +279,15 @@ The design choices, full protocol, output formats and benchmark TODOs are in [be
 ## Outstanding issues / not yet implemented
 
 **Integration**
-- The RAG pipeline now calls `search.retrieve.get_documents`, includes textbook source metadata in its prompt, and is
-  safe to import without running a model query.
-- `rag_with_verification` now wires intent extraction, SymPy solving, generation, `FINAL_ANSWER` parsing, and retries.
-- The API is not merged *(`dylan/backend-api-starter`, branched from the initial commit, so it needs a rebase)*. It only has
-  the demo answer service; the live RAG adapter, timeouts, CORS origins and deployment config are still to do.
-- Citation format mismatch: the API's `Citation.page` has no source, because chunks have `module_id`/`section`/`chapter`
-  and no page numbers. The API contract needs to change.
-- No frontend yet.
+- The backend is for local use: any web page may call it, and there is no deployment config. `dylan/backend-api-starter` is an older demo
+  API that is not used.
 
 **Verification**
-- For a limit, an `evaluation_point` that is present but `null` is parsed as the string `"None"`, instead of falling back to `0`.
-- `solve` answers are compared as strings of the solution list, so a different order or format is marked wrong.
-- `simplify(a - b) == 0` can wrongly report hard expressions as different. Spot-checking a few numeric values would be a useful fallback.
-- Removing `+ C` with a regex can damage answers like `x + C*x`.
-- `parse_expr` evaluates LLM output as code, so it needs to be sandboxed or restricted before the API is public.
-- The intent prompt file is read relative to the current directory.
-- There are no tests for `verification.py` or `RAG/`.
+- "Verified" can be luck: SymPy may solve a different problem that has the same answer. One known kind (piecewise
+  results) is now `unchecked`, but others are possible.
+- Removing `+ C` with a regex can damage unusual answers.
+- `safe_parse` restricts what LLM output can run, and the check runs in a separate process with limits of
+  30 s and 1 GB.
 
 **Retrieval**
 - On the holdout questions the right section comes first only 4 times out of 9 (MRR 0.51). The remaining misses depend on meaning
@@ -270,13 +296,12 @@ The design choices, full protocol, output formats and benchmark TODOs are in [be
 - Tables are indexed as text (`[Table] x | y ; 1 | 4`); tables longer than 1,500 characters are cut and say how many rows were left out.
 
 **Project setup**
-- `sympy` is missing from `requirements.txt`. The dependencies are split between `requirements.txt` and `search/requirements.txt`.
+- The dependencies are split between `requirements.txt` and `search/requirements.txt`.
 - The default Elasticsearch URL is `http://localhost:9201`, matching `compose.yaml`; `H2FLOW_ES_URL` can override it.
 - No CI, lockfile, or agreed Python version.
 
 **Benchmarking**
-- The `rag` and `full` arms can't run until the integration items above are done. The benchmark's own TODOs are in
-  [benchmarking/README.md](benchmarking/README.md#todo).
+- The `rag` and `full` arms are not on `main` yet. The benchmark's own TODOs are in [benchmarking/README.md](benchmarking/README.md#todo).
 - Raw-model baseline (gemma3:4b): 73.7% on MATH-500, in line with the published 75.6, and 100% on the 27-problem calculus starter set.
   The calculus set needs harder problems before it can show whether the system helps. Details are in
   [benchmarking/README.md](benchmarking/README.md#baseline-results).

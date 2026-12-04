@@ -43,16 +43,16 @@ if (-not (Test-Path $venvPython)) {
     python -m venv .venv
     if ($LASTEXITCODE -ne 0) { Fail 'Could not create .venv. Is Python 3.10+ installed?' }
 }
-& $venvPython -c 'import fastapi, uvicorn, elasticsearch, langchain_ollama, sympy' 2>$null
+& $venvPython -c 'import fastapi, uvicorn, elasticsearch, langchain_ollama, sympy, math_verify' 2>$null
 if ($LASTEXITCODE -ne 0) {
     Write-Host 'Installing packages (first time or after requirements change)...'
-    & $venvPython -m pip install -q -r requirements.txt -r ui\requirements.txt
+    & $venvPython -m pip install -q -r requirements.txt
     if ($LASTEXITCODE -ne 0) { Fail 'Package install failed; see the messages above.' }
 }
 Write-Host 'Packages are installed.'
 
-# The RAG card needs Elasticsearch (in Docker) with the textbook indexed.
-# Any problem here is a warning only: the Default card works without it.
+# Textbook sources need Elasticsearch (in Docker) with the textbook indexed.
+# Any problem here is a warning only: both cards still answer without it.
 function Start-Rag {
     $esUrl = 'http://127.0.0.1:9201'
     $docker = 'C:\Program Files\Docker\Docker\resources\bin\docker.exe'
@@ -79,7 +79,8 @@ function Start-Rag {
     if ($LASTEXITCODE -ne 0) { return 'Could not start the Elasticsearch container; see the messages above.' }
     Write-Host 'Waiting for Elasticsearch...'
     $deadline = (Get-Date).AddMinutes(2)
-    while (-not (Test-Url "$esUrl/_cluster/health")) {
+    # Yellow means the saved textbook is loaded. Before that, Elasticsearch answers but can't count it.
+    while (-not (Test-Url "$esUrl/_cluster/health?wait_for_status=yellow&timeout=1s")) {
         if ((Get-Date) -gt $deadline) { return 'Elasticsearch did not come up in time. Run this again in a minute.' }
         Start-Sleep -Seconds 2
     }
@@ -88,24 +89,50 @@ function Start-Rag {
     $env:H2FLOW_ES_URL = $esUrl
 
     $count = 0
-    try { $count = (Invoke-RestMethod "$esUrl/textbook-chunks/_count" -TimeoutSec 5 -ErrorAction Stop).count } catch { }
-    if ($count -gt 0) { Write-Host "Elasticsearch is running with $count textbook chunks."; return $null }
-
-    Write-Host 'Setting up the textbook (first time only, a few minutes)...'
-    if (-not (Test-Path $bundle)) {
-        if (-not (Get-Command git -ErrorAction SilentlyContinue)) { return 'git is needed to download the textbook.' }
-        git clone --depth 1 https://github.com/openstax/osbooks-calculus-bundle $bundle | Out-Host
-        if ($LASTEXITCODE -ne 0) { return 'Could not download the textbook.' }
+    $missing = @()
+    try {
+        $count = (Invoke-RestMethod "$esUrl/textbook-chunks/_count" -TimeoutSec 5 -ErrorAction Stop).count
+        foreach ($book in 'calculus-volume-1', 'calculus-volume-2', 'calculus-volume-3') {
+            $found = (Invoke-RestMethod "$esUrl/textbook-chunks/_count?q=book_id:$book" -TimeoutSec 5 -ErrorAction Stop).count
+            if ($found -eq 0) { $missing += $book }
+        }
+        # Indexes made before tables and symbols were indexed have no "books" list.
+        $mapping = (Invoke-RestMethod "$esUrl/textbook-chunks/_mapping" -TimeoutSec 5 -ErrorAction Stop).'textbook-chunks'
+        if ($mapping.mappings.properties.books.type -ne 'keyword') {
+            Write-Host 'The textbook index was made by an older version. It still works. SOURCES.md says how to rebuild it.' -ForegroundColor Yellow
+            $missing = @()  # adding books to it would mix the two versions
+        }
     }
-    & $venvPython -m search.index --bundle $bundle --book calculus-volume-1 --reset | Out-Host
-    if ($LASTEXITCODE -ne 0) { return 'Indexing the textbook failed; see the messages above.' }
-    Write-Host 'Textbook indexed.'
+    catch {
+        # Only 404 means there is no textbook yet. After any other error, leave the index alone.
+        if ([int]$_.Exception.Response.StatusCode -ne 404) { return 'Could not read the textbook index. Run this again in a minute.' }
+    }
+    if ($count -gt 0 -and -not $missing) { Write-Host "Elasticsearch is running with $count textbook chunks."; return $null }
+
+    if ($count -gt 0) { Write-Host "Adding missing textbooks: $($missing -join ', ')..." }
+    else { Write-Host 'Setting up the textbooks (first time only, a few minutes)...' }
+    # Loading never deletes anything, so if it fails the books already there still work.
+    $problem = Add-Textbooks
+    if (-not $problem) { Write-Host 'Textbooks indexed.'; return $null }
+    if ($count -eq 0) { return $problem }
+    Write-Host "$problem H2flow will use the textbooks already loaded." -ForegroundColor Yellow
     return $null
 }
 
-Step 'Elasticsearch (for the RAG card)'
+function Add-Textbooks {
+    if (-not (Test-Path $bundle)) {
+        if (-not (Get-Command git -ErrorAction SilentlyContinue)) { return 'git is needed to download the textbooks.' }
+        git clone --depth 1 https://github.com/openstax/osbooks-calculus-bundle $bundle | Out-Host
+        if ($LASTEXITCODE -ne 0) { return 'Could not download the textbooks.' }
+    }
+    & $venvPython -m search.index --bundle $bundle | Out-Host
+    if ($LASTEXITCODE -ne 0) { return 'Indexing the textbooks failed; see the messages above.' }
+    return $null
+}
+
+Step 'Elasticsearch (for textbook sources)'
 $ragProblem = Start-Rag
-if ($ragProblem) { Write-Host "$ragProblem The RAG card will show an error; the Default card still works." -ForegroundColor Yellow }
+if ($ragProblem) { Write-Host "$ragProblem H2flow still answers, but without textbook sources." -ForegroundColor Yellow }
 
 Step 'Connector'
 if (Test-Url "http://127.0.0.1:$port/api/model") {

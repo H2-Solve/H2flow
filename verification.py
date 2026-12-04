@@ -1,5 +1,8 @@
+import io
 import json
+import keyword
 import re
+import tokenize
 from pathlib import Path
 from langchain_ollama import ChatOllama
 from langchain_core.prompts import ChatPromptTemplate
@@ -16,7 +19,10 @@ from sympy.parsing.sympy_parser import (
 extractor_llm = ChatOllama(
     model="gemma3:4b",
     temperature=0,
-    format="json" # Forces valid JSON output
+    format="json", # Forces valid JSON output
+    num_ctx=8192, # same as RAG/main.py solver_llm; a different size makes Ollama reload the model
+    num_predict=1024,
+    client_kwargs={"timeout": 300}
 )
 
 # Configures SymPy parser to handle '3x' or 'x^2' if the LLM slips up
@@ -25,15 +31,45 @@ transformations = standard_transformations + (
     convert_xor
 )
 
+# SymPy's parse_expr runs its input as Python code, and the input comes from an LLM that read the
+# user's question. So only these names exist, and strings and attribute access are refused. Nothing
+# here may return text: SymPy functions run any text they are given as code.
+MAX_EXPRESSION_LENGTH = 1000
+_FUNCTIONS = """
+    sin cos tan cot sec csc asin acos atan atan2 acot asec acsc sinh cosh tanh coth sech csch
+    asinh acosh atanh acoth asech acsch sinc exp log ln sqrt cbrt root Abs sign floor ceiling
+    Max Min Mod gcd lcm factorial factorial2 binomial gamma erf erfc LambertW Heaviside DiracDelta
+    re im arg conjugate Rational Integer Float Symbol Function Add Mul Pow Tuple Matrix
+    Eq Ne Lt Le Gt Ge And Or Not Piecewise Interval Union FiniteSet
+    diff integrate limit summation product Derivative Integral Limit Sum Product
+    simplify expand factor cancel together apart trigsimp solve
+    pi E I oo zoo nan true false
+""".split()
+_MATH_NAMES = {name: getattr(sp, name) for name in _FUNCTIONS}
+_MATH_NAMES.update({"__builtins__": {}, "abs": sp.Abs, "max": sp.Max, "min": sp.Min, "pow": sp.Pow,
+                    "arcsin": sp.asin, "arccos": sp.acos, "arctan": sp.atan})
+_BLOCKED_CHARACTERS = re.compile(r"""__|["'`\\;@:{}]""")
+
+
+def _is_plain_math(text: str) -> bool:
+    if len(text) > MAX_EXPRESSION_LENGTH or _BLOCKED_CHARACTERS.search(text):
+        return False
+    tokens = list(tokenize.generate_tokens(io.StringIO(text.strip()).readline))
+    return not any(token.string == "." or keyword.iskeyword(token.string)
+                   and token.string not in ("True", "False", "None", "and", "or", "not") for token in tokens)
+
 
 def safe_parse(expr_str: str, local_dict: dict | None = None):
-    """Safely parses a math string into a SymPy expression."""
+    """Parses a math string into a SymPy expression. Raises ValueError for anything but plain math."""
     if expr_str is None:
         return None
+    if not _is_plain_math(expr_str):
+        raise ValueError("not a plain math expression")
     base_locals = {"oo": sp.oo, "pi": sp.pi, "e": sp.E, "E": sp.E}
     if local_dict:
         base_locals.update(local_dict)
-    return parse_expr(expr_str.strip(), local_dict=base_locals, transformations=transformations)
+    return parse_expr(expr_str.strip(), local_dict=base_locals,
+                      global_dict=dict(_MATH_NAMES), transformations=transformations)
 
 
 def extract_math_intent(
@@ -64,7 +100,11 @@ def solve_with_sympy(intent: dict):
 
     var = sp.Symbol(var_str)
     local_vars = {var_str: var}
-    expr = safe_parse(expr_str, local_vars)
+    if op == "solve" and expr_str.count("=") == 1 and not any(s in expr_str for s in ("<=", ">=", "!=")):
+        left, right = expr_str.split("=")  # solve wants an expression equal to 0
+        expr = safe_parse(left, local_vars) - safe_parse(right, local_vars)
+    else:
+        expr = safe_parse(expr_str, local_vars)
 
     if op == "derivative":
         order = int(intent.get("order") or 1)
@@ -86,7 +126,7 @@ def solve_with_sympy(intent: dict):
         return sp.simplify(result)
 
     elif op == "limit":
-        eval_pt = safe_parse(str(intent.get("evaluation_point", "0")), local_vars)
+        eval_pt = safe_parse(str(intent.get("evaluation_point") or "0"), local_vars)
         direction = intent.get("limit_direction") or "+-"
         return sp.limit(expr, var, eval_pt, dir=direction)
 
@@ -105,35 +145,6 @@ def solve_with_sympy(intent: dict):
         return sp.simplify(expr)
 
     return None
-
-
-def extract_final_answer_from_response(response_text: str) -> str | None:
-    """Extracts the expression following 'FINAL_ANSWER:' from the RAG output."""
-    match = re.search(r"FINAL_ANSWER:\s*(.+)", response_text, re.IGNORECASE)
-    if match:
-        ans = match.group(1).strip().strip("`$*.")
-        # Strips constant of integration "+ C" if the LLM includes it for indefinite integrals
-        ans = re.sub(r"\+\s*[cC]\b", "", ans).strip()
-        return ans
-    return None
-
-
-def answers_are_equivalent(sympy_truth, llm_answer_str: str, var_str: str = "x") -> bool:
-    """Checks if the LLM's final answer is mathematically equivalent to SymPy's result."""
-    if not llm_answer_str:
-        return False
-    try:
-        var = sp.Symbol(var_str)
-        
-        # Handle list of roots from sp.solve
-        if isinstance(sympy_truth, list):
-            return str(sympy_truth) == llm_answer_str.strip()
-
-        candidate = safe_parse(llm_answer_str, {var_str: var})
-        difference = sp.simplify(sympy_truth - candidate)
-        return difference == 0
-    except Exception:
-        return False
 
 
 if __name__ == "__main__":
