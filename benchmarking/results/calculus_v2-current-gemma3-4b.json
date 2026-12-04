@@ -1,0 +1,451 @@
+{
+  "summaries": [
+    {
+      "run_id": "v2-base",
+      "arm": "base",
+      "dataset": "calculus_v2",
+      "model": "gemma3:4b",
+      "model_digest": "68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7",
+      "quantization": "Q4_K_M",
+      "options": {
+        "temperature": 0.0,
+        "num_ctx": 8192,
+        "num_predict": 4096
+      },
+      "prompt": "base_v1",
+      "n_problems": 200,
+      "seeds": [
+        0
+      ],
+      "per_seed": {
+        "0": {
+          "correct": 113,
+          "n": 200,
+          "accuracy": 0.565,
+          "wilson95": [
+            0.4957060908195922,
+            0.631843928411026
+          ]
+        }
+      },
+      "accuracy_mean": 0.565,
+      "accuracy_sd_over_seeds": 0.0,
+      "bootstrap95_over_problems": [
+        0.495,
+        0.63
+      ],
+      "outcomes": {
+        "correct": 113,
+        "wrong_answer": 82,
+        "truncated": 5
+      },
+      "routes": {
+        "model": 200
+      },
+      "groups": {
+        "level": {
+          "": {
+            "accuracy": 0.0,
+            "n": 1
+          },
+          "1": {
+            "accuracy": 1.0,
+            "n": 2
+          },
+          "2": {
+            "accuracy": 0.7368421052631579,
+            "n": 57
+          },
+          "3": {
+            "accuracy": 0.5245901639344263,
+            "n": 61
+          },
+          "4": {
+            "accuracy": 0.55,
+            "n": 40
+          },
+          "5": {
+            "accuracy": 0.38461538461538464,
+            "n": 39
+          }
+        },
+        "topic": {
+          "Applications of differentiation": {
+            "accuracy": 0.5128205128205128,
+            "n": 39
+          },
+          "Applications of integration": {
+            "accuracy": 0.48,
+            "n": 50
+          },
+          "Differentiation": {
+            "accuracy": 0.8,
+            "n": 40
+          },
+          "Infinite sequences and series": {
+            "accuracy": 0.6111111111111112,
+            "n": 18
+          },
+          "Integrals": {
+            "accuracy": 0.5333333333333333,
+            "n": 15
+          },
+          "Limits and continuity": {
+            "accuracy": 0.8,
+            "n": 10
+          },
+          "Parametric": {
+            "accuracy": 0.5454545454545454,
+            "n": 11
+          },
+          "Polar": {
+            "accuracy": 0.14285714285714285,
+            "n": 7
+          },
+          "Techniques of integration": {
+            "accuracy": 0.3,
+            "n": 10
+          }
+        }
+      },
+      "cost": {
+        "latency_s": 12.816380353000095,
+        "llm_calls": 1.0,
+        "prompt_tokens": 82.45,
+        "completion_tokens": 977.89
+      },
+      "intent": null,
+      "system_temperatures": null,
+      "grading": {
+        "mode": "extracted",
+        "strict_accuracy": 0.565,
+        "extracted_accuracy": 0.565,
+        "changed_to_correct": 0,
+        "changed_to_wrong": 0,
+        "unboxed": 0,
+        "extracted": 0,
+        "missing": 0,
+        "extractor": {
+          "model": "gemma3:4b",
+          "model_digest": "68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7",
+          "prompt": "extract_v1",
+          "prompt_sha256": "831c7904a7d5415a2e4f8e7409b0740d6831d000789106affb205354aef21ff6"
+        }
+      },
+      "complete": true
+    },
+    {
+      "run_id": "v2-rag-old-prompt",
+      "arm": "rag",
+      "dataset": "calculus_v2",
+      "model": "gemma3:4b",
+      "model_digest": "68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7",
+      "quantization": "Q4_K_M",
+      "options": {
+        "temperature": 0.0,
+        "num_ctx": 8192,
+        "num_predict": 4096
+      },
+      "prompt": "base_v1",
+      "n_problems": 200,
+      "seeds": [
+        0
+      ],
+      "per_seed": {
+        "0": {
+          "correct": 93,
+          "n": 200,
+          "accuracy": 0.465,
+          "wilson95": [
+            0.39718443070423204,
+            0.5341347897100506
+          ]
+        }
+      },
+      "accuracy_mean": 0.465,
+      "accuracy_sd_over_seeds": 0.0,
+      "bootstrap95_over_problems": [
+        0.395,
+        0.535
+      ],
+      "outcomes": {
+        "correct": 93,
+        "wrong_answer": 105,
+        "truncated": 1,
+        "extraction_failure": 1
+      },
+      "routes": {
+        "rag": 200
+      },
+      "groups": {
+        "level": {
+          "": {
+            "accuracy": 0.0,
+            "n": 1
+          },
+          "1": {
+            "accuracy": 1.0,
+            "n": 2
+          },
+          "2": {
+            "accuracy": 0.631578947368421,
+            "n": 57
+          },
+          "3": {
+            "accuracy": 0.39344262295081966,
+            "n": 61
+          },
+          "4": {
+            "accuracy": 0.525,
+            "n": 40
+          },
+          "5": {
+            "accuracy": 0.2564102564102564,
+            "n": 39
+          }
+        },
+        "topic": {
+          "Applications of differentiation": {
+            "accuracy": 0.5128205128205128,
+            "n": 39
+          },
+          "Applications of integration": {
+            "accuracy": 0.4,
+            "n": 50
+          },
+          "Differentiation": {
+            "accuracy": 0.6,
+            "n": 40
+          },
+          "Infinite sequences and series": {
+            "accuracy": 0.4444444444444444,
+            "n": 18
+          },
+          "Integrals": {
+            "accuracy": 0.3333333333333333,
+            "n": 15
+          },
+          "Limits and continuity": {
+            "accuracy": 0.9,
+            "n": 10
+          },
+          "Parametric": {
+            "accuracy": 0.5454545454545454,
+            "n": 11
+          },
+          "Polar": {
+            "accuracy": 0.0,
+            "n": 7
+          },
+          "Techniques of integration": {
+            "accuracy": 0.1,
+            "n": 10
+          }
+        }
+      },
+      "cost": {
+        "latency_s": 7.808333542499959,
+        "llm_calls": 1.0,
+        "prompt_tokens": 1762.555,
+        "completion_tokens": 533.595
+      },
+      "intent": null,
+      "system_temperatures": {
+        "answer": 0.0
+      },
+      "grading": {
+        "mode": "extracted",
+        "strict_accuracy": 0.445,
+        "extracted_accuracy": 0.465,
+        "changed_to_correct": 4,
+        "changed_to_wrong": 0,
+        "unboxed": 57,
+        "extracted": 57,
+        "missing": 0,
+        "extractor": {
+          "model": "gemma3:4b",
+          "model_digest": "68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7",
+          "prompt": "extract_v1",
+          "prompt_sha256": "831c7904a7d5415a2e4f8e7409b0740d6831d000789106affb205354aef21ff6"
+        }
+      },
+      "complete": true
+    },
+    {
+      "run_id": "rag-newindex-v2-full",
+      "arm": "full",
+      "dataset": "calculus_v2",
+      "model": "gemma3:4b",
+      "model_digest": "68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7",
+      "quantization": "Q4_K_M",
+      "options": {
+        "temperature": 0.0,
+        "num_ctx": 8192,
+        "num_predict": 4096
+      },
+      "prompt": "base_v1",
+      "n_problems": 200,
+      "seeds": [
+        0
+      ],
+      "per_seed": {
+        "0": {
+          "correct": 108,
+          "n": 200,
+          "accuracy": 0.54,
+          "wilson95": [
+            0.4708216309361468,
+            0.6076706885903875
+          ]
+        }
+      },
+      "accuracy_mean": 0.54,
+      "accuracy_sd_over_seeds": 0.0,
+      "bootstrap95_over_problems": [
+        0.47,
+        0.61
+      ],
+      "outcomes": {
+        "correct": 108,
+        "wrong_answer": 91,
+        "truncated": 1
+      },
+      "routes": {
+        "verified": 30,
+        "unchecked": 62,
+        "disagree": 108
+      },
+      "groups": {
+        "level": {
+          "": {
+            "accuracy": 0.0,
+            "n": 1
+          },
+          "1": {
+            "accuracy": 1.0,
+            "n": 2
+          },
+          "2": {
+            "accuracy": 0.7192982456140351,
+            "n": 57
+          },
+          "3": {
+            "accuracy": 0.45901639344262296,
+            "n": 61
+          },
+          "4": {
+            "accuracy": 0.55,
+            "n": 40
+          },
+          "5": {
+            "accuracy": 0.38461538461538464,
+            "n": 39
+          }
+        },
+        "topic": {
+          "Applications of differentiation": {
+            "accuracy": 0.48717948717948717,
+            "n": 39
+          },
+          "Applications of integration": {
+            "accuracy": 0.52,
+            "n": 50
+          },
+          "Differentiation": {
+            "accuracy": 0.65,
+            "n": 40
+          },
+          "Infinite sequences and series": {
+            "accuracy": 0.6666666666666666,
+            "n": 18
+          },
+          "Integrals": {
+            "accuracy": 0.5333333333333333,
+            "n": 15
+          },
+          "Limits and continuity": {
+            "accuracy": 0.9,
+            "n": 10
+          },
+          "Parametric": {
+            "accuracy": 0.5454545454545454,
+            "n": 11
+          },
+          "Polar": {
+            "accuracy": 0.0,
+            "n": 7
+          },
+          "Techniques of integration": {
+            "accuracy": 0.2,
+            "n": 10
+          }
+        }
+      },
+      "cost": {
+        "latency_s": 12.20708916399999,
+        "llm_calls": 1.995,
+        "prompt_tokens": 1962.91,
+        "completion_tokens": 849.555
+      },
+      "intent": null,
+      "system_temperatures": {
+        "solver": 0.0,
+        "intent": 0.0
+      },
+      "grading": {
+        "mode": "extracted",
+        "strict_accuracy": 0.54,
+        "extracted_accuracy": 0.54,
+        "changed_to_correct": 0,
+        "changed_to_wrong": 0,
+        "unboxed": 0,
+        "extracted": 0,
+        "missing": 0,
+        "extractor": null
+      },
+      "complete": true
+    }
+  ],
+  "comparisons": [
+    {
+      "baseline": "v2-base",
+      "other": "v2-rag-old-prompt",
+      "n_common": 200,
+      "diff": -0.1,
+      "diff_ci95": [
+        -0.165,
+        -0.04
+      ],
+      "bootstrap_p": 0.0014,
+      "fixed": 10,
+      "broken": 30,
+      "both_correct": 83,
+      "both_wrong": 77,
+      "mcnemar_p": 0.0022214337732293643
+    },
+    {
+      "baseline": "v2-base",
+      "other": "rag-newindex-v2-full",
+      "n_common": 200,
+      "diff": -0.025,
+      "diff_ci95": [
+        -0.075,
+        0.025
+      ],
+      "bootstrap_p": 0.3678,
+      "fixed": 10,
+      "broken": 15,
+      "both_correct": 98,
+      "both_wrong": 77,
+      "mcnemar_p": 0.42435622215270996
+    }
+  ],
+  "grader": {
+    "grader": "math-verify",
+    "extraction": "default LatexExtractionConfig + ExprExtractionConfig",
+    "timeouts": "disabled",
+    "math-verify": "0.9.0",
+    "sympy": "1.14.0",
+    "antlr4-python3-runtime": "4.13.2"
+  }
+}

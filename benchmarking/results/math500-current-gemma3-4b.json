@@ -1,0 +1,436 @@
+{
+  "summaries": [
+    {
+      "run_id": "proto-math500-solve_first",
+      "arm": "solve_first",
+      "dataset": "math500",
+      "model": "gemma3:4b",
+      "model_digest": "68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7",
+      "quantization": "Q4_K_M",
+      "options": {
+        "temperature": 0.0,
+        "num_ctx": 8192,
+        "num_predict": 4096
+      },
+      "prompt": "base_v1",
+      "n_problems": 500,
+      "seeds": [
+        0
+      ],
+      "per_seed": {
+        "0": {
+          "correct": 364,
+          "n": 500,
+          "accuracy": 0.728,
+          "wilson95": [
+            0.6873666188831685,
+            0.7651565550667395
+          ]
+        }
+      },
+      "accuracy_mean": 0.728,
+      "accuracy_sd_over_seeds": 0.0,
+      "bootstrap95_over_problems": [
+        0.69,
+        0.766
+      ],
+      "outcomes": {
+        "correct": 364,
+        "wrong_answer": 117,
+        "truncated": 19
+      },
+      "routes": {
+        "unchecked": 319,
+        "disagree": 141,
+        "verified": 40
+      },
+      "groups": {
+        "subject": {
+          "Algebra": {
+            "accuracy": 0.9112903225806451,
+            "n": 124
+          },
+          "Counting & Probability": {
+            "accuracy": 0.7631578947368421,
+            "n": 38
+          },
+          "Geometry": {
+            "accuracy": 0.5609756097560976,
+            "n": 41
+          },
+          "Intermediate Algebra": {
+            "accuracy": 0.4948453608247423,
+            "n": 97
+          },
+          "Number Theory": {
+            "accuracy": 0.8225806451612904,
+            "n": 62
+          },
+          "Prealgebra": {
+            "accuracy": 0.8536585365853658,
+            "n": 82
+          },
+          "Precalculus": {
+            "accuracy": 0.5357142857142857,
+            "n": 56
+          }
+        },
+        "level": {
+          "1": {
+            "accuracy": 0.9534883720930233,
+            "n": 43
+          },
+          "2": {
+            "accuracy": 0.8666666666666667,
+            "n": 90
+          },
+          "3": {
+            "accuracy": 0.8666666666666667,
+            "n": 105
+          },
+          "4": {
+            "accuracy": 0.6796875,
+            "n": 128
+          },
+          "5": {
+            "accuracy": 0.5,
+            "n": 134
+          }
+        }
+      },
+      "cost": {
+        "latency_s": 14.174235029999949,
+        "llm_calls": 1.962,
+        "prompt_tokens": 841.642,
+        "completion_tokens": 1057.168
+      },
+      "intent": null,
+      "system_temperatures": null,
+      "grading": {
+        "mode": "extracted",
+        "strict_accuracy": 0.728,
+        "extracted_accuracy": 0.728,
+        "changed_to_correct": 0,
+        "changed_to_wrong": 0,
+        "unboxed": 0,
+        "extracted": 0,
+        "missing": 0,
+        "extractor": {
+          "model": "gemma3:4b",
+          "model_digest": "68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7",
+          "prompt": "extract_v1",
+          "prompt_sha256": "831c7904a7d5415a2e4f8e7409b0740d6831d000789106affb205354aef21ff6"
+        }
+      },
+      "complete": true,
+      "reference": {
+        "label": "Gemma 3 4B IT, MATH 0-shot (Google model card)",
+        "accuracy": 0.756,
+        "within_band": true
+      }
+    },
+    {
+      "run_id": "math500-rag-gemma3-4b-rtx4060",
+      "arm": "rag",
+      "dataset": "math500",
+      "model": "gemma3:4b",
+      "model_digest": "68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7",
+      "quantization": "Q4_K_M",
+      "options": {
+        "temperature": 0.2,
+        "num_ctx": 8192,
+        "num_predict": 4096
+      },
+      "prompt": "base_v1",
+      "n_problems": 500,
+      "seeds": [
+        0
+      ],
+      "per_seed": {
+        "0": {
+          "correct": 322,
+          "n": 500,
+          "accuracy": 0.644,
+          "wilson95": [
+            0.6010779467373235,
+            0.6847261631257764
+          ]
+        }
+      },
+      "accuracy_mean": 0.644,
+      "accuracy_sd_over_seeds": 0.0,
+      "bootstrap95_over_problems": [
+        0.602,
+        0.686
+      ],
+      "outcomes": {
+        "correct": 322,
+        "wrong_answer": 145,
+        "error": 1,
+        "truncated": 2,
+        "extraction_failure": 30
+      },
+      "routes": {
+        "rag": 499,
+        "answer_error": 1
+      },
+      "groups": {
+        "subject": {
+          "Algebra": {
+            "accuracy": 0.8629032258064516,
+            "n": 124
+          },
+          "Counting & Probability": {
+            "accuracy": 0.5263157894736842,
+            "n": 38
+          },
+          "Geometry": {
+            "accuracy": 0.4878048780487805,
+            "n": 41
+          },
+          "Intermediate Algebra": {
+            "accuracy": 0.4639175257731959,
+            "n": 97
+          },
+          "Number Theory": {
+            "accuracy": 0.7580645161290323,
+            "n": 62
+          },
+          "Prealgebra": {
+            "accuracy": 0.7195121951219512,
+            "n": 82
+          },
+          "Precalculus": {
+            "accuracy": 0.42857142857142855,
+            "n": 56
+          }
+        },
+        "level": {
+          "1": {
+            "accuracy": 0.8837209302325582,
+            "n": 43
+          },
+          "2": {
+            "accuracy": 0.8111111111111111,
+            "n": 90
+          },
+          "3": {
+            "accuracy": 0.819047619047619,
+            "n": 105
+          },
+          "4": {
+            "accuracy": 0.6171875,
+            "n": 128
+          },
+          "5": {
+            "accuracy": 0.34328358208955223,
+            "n": 134
+          }
+        }
+      },
+      "cost": {
+        "latency_s": 7.597920644199985,
+        "llm_calls": 0.998,
+        "prompt_tokens": 1784.294,
+        "completion_tokens": 500.192
+      },
+      "intent": null,
+      "system_temperatures": {
+        "answer": 0.0
+      },
+      "grading": {
+        "mode": "extracted",
+        "strict_accuracy": 0.632,
+        "extracted_accuracy": 0.644,
+        "changed_to_correct": 7,
+        "changed_to_wrong": 1,
+        "unboxed": 106,
+        "extracted": 106,
+        "missing": 0,
+        "extractor": {
+          "model": "gemma3:4b",
+          "model_digest": "68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7",
+          "prompt": "extract_v1",
+          "prompt_sha256": "831c7904a7d5415a2e4f8e7409b0740d6831d000789106affb205354aef21ff6"
+        }
+      },
+      "complete": true,
+      "reference": {
+        "label": "Gemma 3 4B IT, MATH 0-shot (Google model card)",
+        "accuracy": 0.756,
+        "within_band": false
+      }
+    },
+    {
+      "run_id": "rag-newindex-math500-full",
+      "arm": "full",
+      "dataset": "math500",
+      "model": "gemma3:4b",
+      "model_digest": "68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7",
+      "quantization": "Q4_K_M",
+      "options": {
+        "temperature": 0.0,
+        "num_ctx": 8192,
+        "num_predict": 4096
+      },
+      "prompt": "base_v1",
+      "n_problems": 500,
+      "seeds": [
+        0
+      ],
+      "per_seed": {
+        "0": {
+          "correct": 367,
+          "n": 500,
+          "accuracy": 0.734,
+          "wilson95": [
+            0.6935914395923122,
+            0.7708402389352251
+          ]
+        }
+      },
+      "accuracy_mean": 0.734,
+      "accuracy_sd_over_seeds": 0.0,
+      "bootstrap95_over_problems": [
+        0.694,
+        0.772
+      ],
+      "outcomes": {
+        "correct": 367,
+        "wrong_answer": 120,
+        "truncated": 12,
+        "error": 1
+      },
+      "routes": {
+        "unchecked": 292,
+        "disagree": 159,
+        "verified": 48,
+        "solver_error": 1
+      },
+      "groups": {
+        "subject": {
+          "Algebra": {
+            "accuracy": 0.9354838709677419,
+            "n": 124
+          },
+          "Counting & Probability": {
+            "accuracy": 0.7368421052631579,
+            "n": 38
+          },
+          "Geometry": {
+            "accuracy": 0.5365853658536586,
+            "n": 41
+          },
+          "Intermediate Algebra": {
+            "accuracy": 0.4948453608247423,
+            "n": 97
+          },
+          "Number Theory": {
+            "accuracy": 0.8548387096774194,
+            "n": 62
+          },
+          "Prealgebra": {
+            "accuracy": 0.8048780487804879,
+            "n": 82
+          },
+          "Precalculus": {
+            "accuracy": 0.6071428571428571,
+            "n": 56
+          }
+        },
+        "level": {
+          "1": {
+            "accuracy": 0.9534883720930233,
+            "n": 43
+          },
+          "2": {
+            "accuracy": 0.8777777777777778,
+            "n": 90
+          },
+          "3": {
+            "accuracy": 0.8666666666666667,
+            "n": 105
+          },
+          "4": {
+            "accuracy": 0.7421875,
+            "n": 128
+          },
+          "5": {
+            "accuracy": 0.4552238805970149,
+            "n": 134
+          }
+        }
+      },
+      "cost": {
+        "latency_s": 12.570225742799988,
+        "llm_calls": 1.972,
+        "prompt_tokens": 1985.372,
+        "completion_tokens": 877.726
+      },
+      "intent": null,
+      "system_temperatures": {
+        "solver": 0.0,
+        "intent": 0.0
+      },
+      "grading": {
+        "mode": "extracted",
+        "strict_accuracy": 0.734,
+        "extracted_accuracy": 0.734,
+        "changed_to_correct": 0,
+        "changed_to_wrong": 0,
+        "unboxed": 0,
+        "extracted": 0,
+        "missing": 0,
+        "extractor": null
+      },
+      "complete": true,
+      "reference": {
+        "label": "Gemma 3 4B IT, MATH 0-shot (Google model card)",
+        "accuracy": 0.756,
+        "within_band": true
+      }
+    }
+  ],
+  "comparisons": [
+    {
+      "baseline": "proto-math500-solve_first",
+      "other": "math500-rag-gemma3-4b-rtx4060",
+      "n_common": 500,
+      "diff": -0.084,
+      "diff_ci95": [
+        -0.118,
+        -0.05
+      ],
+      "bootstrap_p": 0.0,
+      "fixed": 20,
+      "broken": 62,
+      "both_correct": 302,
+      "both_wrong": 116,
+      "mcnemar_p": 3.7146415938284177e-06
+    },
+    {
+      "baseline": "proto-math500-solve_first",
+      "other": "rag-newindex-math500-full",
+      "n_common": 500,
+      "diff": 0.006,
+      "diff_ci95": [
+        -0.024,
+        0.038
+      ],
+      "bootstrap_p": 0.7394,
+      "fixed": 33,
+      "broken": 30,
+      "both_correct": 334,
+      "both_wrong": 103,
+      "mcnemar_p": 0.8013064925040662
+    }
+  ],
+  "grader": {
+    "grader": "math-verify",
+    "extraction": "default LatexExtractionConfig + ExprExtractionConfig",
+    "timeouts": "disabled",
+    "math-verify": "0.9.0",
+    "sympy": "1.14.0",
+    "antlr4-python3-runtime": "4.13.2"
+  }
+}

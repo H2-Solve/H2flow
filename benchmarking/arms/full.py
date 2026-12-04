@@ -1,45 +1,55 @@
-"""Arm D: H2flow end to end, RAG/main.py rag_with_verification().
+"""Arm D: H2flow end to end, RAG/main.py rag_with_verification() in the working tree.
 
-PENDING. Blocked on system code that is not written or merged yet:
-  TODO(full-arm): rag_with_verification() is a stub that returns "" (RAG/main.py).
-  TODO(full-arm): same import-time side effect and dummy retriever as the rag arm (see rag.py).
-  TODO(full-arm): the harness needs per-question usage from the system to compare cost:
-                 number of LLM calls, retries used, tokens. The function returns only a string today.
-                 Either the system returns this alongside the answer, or this adapter counts calls
-                 (e.g. by wrapping the Ollama client) once the implementation exists.
-  TODO(full-arm): when the API (dylan/backend-api-starter) is merged, add an optional mode
-                 that posts to POST /api/v1/questions so the deployed path is benchmarked too.
+What the system does per question: search for textbook passages; the model answers with them in
+its prompt; then intent extraction and SymPy label that answer. The answer is always returned.
+Results of this and earlier designs are in RESULTS.md.
 
-When unblocked, solve() should be roughly:
-
-    from RAG.main import rag_with_verification
-    start = time.perf_counter()
-    text = rag_with_verification(problem.problem)
-    return Attempt(response=text, latency_s=time.perf_counter() - start,
-                   llm_calls=<from system>, prompt_tokens=None, completion_tokens=None)
-
-The verification prompt asks for "FINAL_ANSWER: <sympy expression>"; Math-Verify reads that
-line, so no extra answer parsing is needed here.
+The arm runs that function unchanged. It swaps the two model objects for harness ones (see
+_system.py) and records the passages. If the search fails the attempt is an error: the app would
+answer without passages, but that would not measure this design. Routes are the system's labels: verified, disagree, unchecked.
 """
 
 from __future__ import annotations
 
-from ..datasets import Problem
-from . import Arm, ArmUnavailable, Attempt, RunContext
+import time
 
-BLOCKERS = [
-    "rag_with_verification() is not implemented (returns \"\")",
-    "RAG/main.py executes a query on import and uses a dummy retriever",
-]
+from ..datasets import Problem
+from . import Arm, Attempt, RunContext
+from ._system import (HarnessModel, Usage, check_index, load_system, make_attempt, patched,
+                      recording_retriever, system_notes)
 
 
 class FullSystemArm(Arm):
     name = "full"
-    ready = False
-    description = "H2flow end to end (rag_with_verification)"
+    description = "H2flow end to end: RAG/main.py rag_with_verification()"
+
+    def __init__(self):
+        self._system = None
 
     def setup(self, ctx: RunContext) -> dict:
-        raise ArmUnavailable("full arm is pending: " + "; ".join(BLOCKERS) + " (see benchmarking/arms/full.py)")
+        self._system = load_system()
+        notes = system_notes(self._system, ctx, ("solver", "intent"))
+        notes["top_k"] = self._system.rag.PASSAGES
+        return {**notes, **check_index(), "design": "solve with passages, check second"}
 
     def solve(self, problem: Problem, seed: int, ctx: RunContext) -> Attempt:
-        raise ArmUnavailable("full arm is pending")
+        system, usage = self._system, Usage()
+        temps = system.temperatures
+        targets = [
+            (system.rag, "solver_llm", HarnessModel("solver", ctx, temps["solver"], seed, usage)),
+            (system.verification, "extractor_llm",
+             HarnessModel("intent", ctx, temps["intent"], seed, usage, format="json")),
+            (system.rag, "get_documents", recording_retriever(system.rag.get_documents, usage)),
+        ]
+        start = time.perf_counter()
+        try:
+            with patched(targets):
+                result = system.rag.rag_with_verification(problem.problem)
+        except Exception as exc:
+            return make_attempt(usage, usage.last_content or "", start, route=f"{usage.phase}_error",
+                                error=f"{exc.__class__.__name__}: {exc}")
+        attempt = make_attempt(usage, result.answer, start, error=None, route=result.label, extra={
+            "intent": result.intent, "sympy_truth": result.truth, "check_reason": result.reason})
+        # the last call is the intent call; what matters is whether the answer was cut off
+        attempt.truncated = usage.calls[0]["done_reason"] == "length"
+        return attempt

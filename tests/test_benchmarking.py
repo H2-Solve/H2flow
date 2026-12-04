@@ -73,13 +73,15 @@ def test_paired_bootstrap_diff():
 
 # ---------- arms ----------
 
-def test_pending_arms_refuse_to_run():
-    ctx = RunContext(client=None, model="m", options={}, prompt_template="{problem}", prompt_name="p")
-    for name in ("rag", "full"):
-        arm = get_arm(name)
-        assert not arm.ready
-        with pytest.raises(ArmUnavailable):
-            arm.setup(ctx)
+def test_rag_arm_needs_elasticsearch(monkeypatch):
+    pytest.importorskip("langchain_ollama")
+    pytest.importorskip("elasticsearch")
+    monkeypatch.setenv("H2FLOW_ES_URL", "http://127.0.0.1:1")
+    ctx = RunContext(client=None, model="gemma3:4b", options={}, prompt_template="{problem}", prompt_name="p")
+    arm = get_arm("rag")
+    assert arm.ready
+    with pytest.raises(ArmUnavailable, match="Elasticsearch"):
+        arm.setup(ctx)
 
 
 # ---------- end to end with a fake Ollama ----------
@@ -112,7 +114,7 @@ class FakeOllama(BaseHTTPRequestHandler):
                         "parameters": "temperature 1"})
             return
         FakeOllama.calls.append(req)
-        prompt = req["messages"][0]["content"]
+        prompt = "\n".join(m["content"] for m in req["messages"])
         reply = next((a for q, a in self.answers.items() if q in prompt), "no idea")
         self._send({"message": {"content": reply}, "done_reason": "stop",
                     "prompt_eval_count": 10, "eval_count": 20})
@@ -240,3 +242,217 @@ def test_jsonl_dataset_keeps_metadata(tiny_set):
 def test_client_reports_truncation(fake_ollama):
     res = OllamaClient(fake_ollama).chat("fake:1b", [{"role": "user", "content": "x"}], {})
     assert not res.truncated and res.completion_tokens == 20
+
+
+# ---------- rag and full arms: the system code on main, with a fake Ollama and fake retrieval ----------
+
+DOCS = [{"text": "The power rule: d/dx x^n = n x^(n-1).", "book_id": "calculus-volume-1", "module_id": "m1",
+         "section": "3.3 Differentiation Rules", "title": "Power rule", "chapter": "3"}]
+
+
+@pytest.fixture
+def system_arm(fake_ollama, monkeypatch):
+    """Returns (make(arm_name) -> (arm, ctx)) with Elasticsearch replaced by DOCS."""
+    pytest.importorskip("langchain_ollama")
+    pytest.importorskip("elasticsearch")
+    import RAG.main as rag_main
+    from benchmarking.arms import full, rag
+
+    for module in (full, rag):
+        monkeypatch.setattr(module, "check_index", lambda: {"index": "fake"})
+    monkeypatch.setattr(rag_main, "retrieve_documents", lambda query, top_k, index, **options: DOCS[:top_k])
+    options = {"temperature": 0.2, "num_ctx": 8192, "num_predict": 4096}
+
+    def make(name):
+        arm = get_arm(name)
+        ctx = RunContext(client=OllamaClient(fake_ollama), model="gemma3:4b", options=options,
+                         prompt_template="{problem}", prompt_name="p")
+        arm.setup(ctx)
+        return arm, ctx
+    return make
+
+
+def test_rag_arm_runs_system_rag_through_the_harness(system_arm):
+    import RAG.main as rag_main
+    from benchmarking.datasets import Problem
+
+    original_llm = rag_main.llm
+    arm, ctx = system_arm("rag")
+    FakeOllama.answers = {"derivative of x^3": r"By the power rule, \boxed{3x^2}"}
+    a = arm.solve(Problem("d", "What is the derivative of x^3?", "3x^{2}"), 1, ctx)
+
+    assert a.error is None and a.route == "rag" and a.llm_calls == 1
+    assert grade("3x^{2}", a.to_dict()["final_text"])["outcome"] == "correct"
+    assert a.prompt_tokens == 10 and a.extra["retrieved"][0]["module_id"] == "m1"
+    call = FakeOllama.calls[-1]
+    # system temperature (0), harness num_ctx and seed; the retrieved chunk is in the prompt
+    assert call["options"]["temperature"] == 0 and call["options"]["num_ctx"] == 8192
+    assert call["options"]["seed"] == 1
+    assert "power rule: d/dx" in call["messages"][0]["content"]
+    assert rag_main.llm is original_llm  # restored
+
+
+@pytest.mark.parametrize("answer, intent, route", [
+    (r"\boxed{3x^2}", '{"operation": "derivative", "expression": "x**3", "variable": "x"}', "verified"),
+    (r"\boxed{8}", '{"operation": "derivative", "expression": "x**3", "variable": "x"}', "disagree"),
+    (r"\boxed{8}", '{"operation": "unsupported", "expression": null}', "unchecked"),
+    (r"\boxed{8}", "not json", "unchecked"),
+])
+def test_full_arm_returns_the_answer_with_the_systems_label(system_arm, answer, intent, route):
+    from benchmarking.datasets import Problem
+
+    arm, ctx = system_arm("full")
+    FakeOllama.answers = {"reason step by step": answer, "derivative of x^3": intent}
+    a = arm.solve(Problem("d", "Find the derivative of x^3.", "3x^{2}"), 2, ctx)
+
+    assert a.error is None and a.route == route and a.response == answer and a.llm_calls == 2
+    assert [c["role"] for c in a.extra["calls"]] == ["solver", "intent"]
+    solver_call, intent_call = FakeOllama.calls[-2:]
+    assert solver_call["options"]["temperature"] == 0 and solver_call["options"]["seed"] == 2
+    assert intent_call["format"] == "json"
+    assert "power rule: d/dx" in solver_call["messages"][0]["content"]
+    assert a.extra["retrieved"][0]["module_id"] == "m1"
+    assert "SymPy" not in solver_call["messages"][0]["content"]
+
+
+def test_full_arm_reports_a_failed_search(system_arm, monkeypatch):
+    import RAG.main as rag_main
+    from benchmarking.datasets import Problem
+
+    def broken(*args, **kwargs):
+        raise ConnectionError("search is down")
+
+    arm, ctx = system_arm("full")
+    monkeypatch.setattr(rag_main, "retrieve_documents", broken)
+    a = arm.solve(Problem("d", "Find the derivative of x^3.", "3x^{2}"), 2, ctx)
+    assert a.route == "retrieval_error" and "search is down" in a.error and a.llm_calls == 0
+
+
+# ---------- answer extraction (grading aid for unboxed answers) ----------
+
+def test_needs_extraction_only_for_plain_text_answers():
+    from benchmarking.extract import needs_extraction
+
+    assert needs_extraction({"final_text": "the answer is 2x/(x^2+1)", "response": "..."})
+    assert not needs_extraction({"final_text": r"so \boxed{3}", "response": "..."})
+    assert not needs_extraction({"final_text": "cut off", "response": "cut off", "truncated": True})
+    assert not needs_extraction({"final_text": "", "response": "", "error": "unverified"})
+
+
+def test_extract_then_report_extracted_grading(fake_ollama, tiny_set, tmp_path):
+    from benchmarking import extract
+
+    # p3's answer is plain text: strict grading reads the last number (2), not the answer (7).
+    # p1/p2 are boxed and keep their strict grade. The extractor prompt contains the response,
+    # so the "(p3resp)" key answers the extraction call; the "prime" key answers the base call.
+    FakeOllama.answers = {"(p3resp)": r"\boxed{7}", "2+3": r"so \boxed{5}", "1/2 + 1/4": r"\boxed{0.75}",
+                          "prime": "My answer is the number seven. Two is even, so 2 is excluded. (p3resp)"}
+    out = tmp_path / "runs"
+    run.main(["--arm", "base", "--dataset", str(tiny_set), "--model", "fake:1b", "--seeds", "0",
+              "--ollama-host", fake_ollama, "--out", str(out), "--run-name", "r"])
+    run_dir = out / "r"
+    n_before = len(FakeOllama.calls)
+    extract.main([str(run_dir), "--model", "fake:1b", "--ollama-host", fake_ollama])
+
+    calls = FakeOllama.calls[n_before:]
+    assert len(calls) == 1                          # only the unboxed attempt
+    sent = calls[0]["messages"][0]["content"]
+    assert "(p3resp)" in sent and "Name a prime." not in sent and "7" not in sent.split("Response:")[0]
+    assert calls[0]["options"]["temperature"] == 0.0
+
+    strict = report.summarize_run(report.load_run(run_dir))
+    graded = report.summarize_run(report.load_run(run_dir, grading="extracted"))
+    assert graded["accuracy_mean"] == pytest.approx(1.0)
+    assert graded["grading"]["changed_to_correct"] == 1 and graded["grading"]["missing"] == 0
+    assert strict["accuracy_mean"] == pytest.approx(2 / 3) == pytest.approx(graded["grading"]["strict_accuracy"])
+    assert "Strict" in report.to_markdown([graded], [])
+
+    # re-running does no new work
+    extract.main([str(run_dir), "--model", "fake:1b", "--ollama-host", fake_ollama])
+    assert len(FakeOllama.calls) == n_before + 1
+
+
+def test_extractor_none_is_an_extraction_failure():
+    from benchmarking.extract import _sha, extracted_grade
+
+    row = {"problem_id": "p", "seed": 0, "gold": "7", "outcome": "wrong_answer", "extracted": "2",
+           "response": "I cannot answer this from the documents.", "final_text": None}
+    rec = {"reply": r"\boxed{NONE}", "response_sha256": _sha(row["response"])}
+    assert extracted_grade(row, {("p", 0): rec})["outcome"] == "extraction_failure"
+    # a record made for a different response is stale and ignored
+    stale = {**rec, "response_sha256": "0" * 64}
+    assert extracted_grade(row, {("p", 0): stale})["source"] == "missing"
+
+
+@pytest.mark.parametrize("reply, gold", [
+    (r"\boxed{3x^2 sin(x) + x^3 cos(x)}", r"x^{2} \left(x \cos{\left(x \right)} + 3 \sin{\left(x \right)}\right)"),
+    (r"\boxed{\frac{2}{1+4x^2}}", r"\frac{2}{4 x^{2} + 1}"),
+    (r"\boxed{ln(2)}", r"\ln 2"),
+])
+def test_extracted_replies_with_bare_function_names_still_grade(reply, gold):
+    from benchmarking.extract import latexify
+
+    assert grade(gold, latexify(reply))["outcome"] == "correct"
+    assert latexify(r"\boxed{\sin x}") == r"\boxed{\sin x}"   # already LaTeX: unchanged
+
+
+# ---------- calculus_v2 ----------
+
+@pytest.mark.parametrize("key, gold, answer, constant, ok", [
+    ("49.3333", "49.3333", r"\frac{148}{3}", False, True),
+    ("49.3333", "49.3333", "49.33", False, True),
+    ("49.3333", "49.3333", "49.3", False, False),              # too few digits
+    ("0.12345678", "0.12345678", "0.12345078", False, False),  # close is not enough
+    ("95.1332", "95.1332", "94.83", False, False),
+    ("0.2", "0.2", "0.24", False, False),                      # a short decimal is exact
+    ("3.10812E+7", "31081200.0", "31081205", False, True),
+    ("8103.08*(x-1)", "8103.08 x - 8103.08", "e^9(x-1)", False, True),
+    ("8103.08*(x-1)", "8103.08 x - 8103.08", "e^{8.99}(x-1)", False, False),
+    ("t^2+1", "t^{2} + 1", "s(t) = t^2 + 1", False, True),
+    ("t^2+1", "t^{2} + 1", "s(t) = t^2 + 2", False, False),
+    ("(1/8)*arctan((x+5)/8)", r"\frac{\arctan{\left(\frac{x}{8} + \frac{5}{8} \right)}}{8}",
+     r"\frac{1}{8}\arctan\left(\frac{x+5}{8}\right)+C", True, True),
+    ("x^2", "x^{2}", "x^2 + 7 + C", True, True),
+    ("x^2", "x^{2}", "x^3 + C", True, False),
+    ("x^2", "x^{2}", "x^2 + 7", False, False),
+    ("2.71828182845905^{cosh(8*x)}", r"{2.71828182845905}^{\cosh{\left(8 x \right)}}",  # e written as a decimal
+     r"e^{\cosh(8x)}", False, True),
+    ("2.71828182845905^{cosh(8*x)}", r"{2.71828182845905}^{\cosh{\left(8 x \right)}}",
+     r"e^{\cosh(8x)} \sinh(8x)", False, False),
+    ("2.71828^{cosh(8*x)}", r"{2.71828}^{\cosh{\left(8 x \right)}}", r"e^{\cosh(8x)}", False, False),  # only a full-precision e
+])
+def test_key_grading(key, gold, answer, constant, ok):
+    meta = {"key": key, "plus_constant": constant}
+    outcome = grade(gold, r"The answer is \boxed{" + answer + "}.", meta=meta)["outcome"]
+    assert (outcome == "correct") == ok, outcome
+
+
+def test_key_grading_survives_an_integral_sympy_cannot_solve():
+    import sympy as sp
+    from benchmarking.key_grading import same_formula
+
+    x = sp.Symbol("x")
+    unsolved = sp.Integral(sp.tan(x) ** 2 * sp.sec(x) ** 11, x)
+    assert same_formula(sp.sin(x), unsolved, 1e-9, True) is False
+
+
+def test_key_grading_only_applies_to_sets_with_a_key():
+    assert grade("49.3333", r"\boxed{\frac{148}{3}}", meta={"topic": "x"})["outcome"] == "wrong_answer"
+
+
+def test_calculus_v2_rows_are_filtered():
+    from benchmarking.data.build_calculus_v2 import IDS, TRIAL_IDS, read_ids, to_row
+
+    def row(problem, key, kind="NV", n="0001"):
+        return to_row({"id": "Calculus_-_single_variable_" + n, "topic": "t", "level": "2", "problem_v1": problem,
+                       "answer_v1": [key], "answer_type_v1": [kind]})
+
+    assert row("Find it. [ANS]", "133/240")["answer_latex"] == r"\frac{133}{240}"
+    assert row(r"$\int 2x\,dx=$ [ANS] $+C$", "x^2", "EX")["plus_constant"]
+    assert row("Use the graph. [ANS]", "2") is None
+    assert row("Find it. [ANS] and [ANS]", "2") is None
+    assert row("Find it. [ANS]", "log(x)", "EX") is None
+    assert row("Find it. [ANS]", "DNE") is None
+    assert row("Find it. [ANS]", "2", n="0860") is None  # excluded by hand
+    ids, trial = read_ids(IDS), read_ids(TRIAL_IDS)
+    assert len(ids) == len(set(ids)) == 200 and len(trial) == 50 and not set(ids) & set(trial)

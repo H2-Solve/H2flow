@@ -78,14 +78,22 @@ def load_jsonl_dataset(name: str, path: str | Path) -> Dataset:
     return Dataset(name, problems, source=str(p), sha256=_sha256(p))
 
 
+def load_calculus_v2() -> Dataset:
+    """200 UGMathBench calculus problems, downloaded and built on first use (data/build_calculus_v2.py)."""
+    from .data import build_calculus_v2 as v2
+
+    return load_jsonl_dataset("calculus_v2", v2.build())
+
+
 DATASETS = {
     "math500": lambda: load_math500(),
     "calculus": lambda: load_jsonl_dataset("calculus", DATA_DIR / "calculus_v1.jsonl"),
+    "calculus_v2": load_calculus_v2,
 }
 
 
 def load_dataset(name_or_path: str) -> Dataset:
-    """A registered name (math500, calculus) or a path to a JSONL file in our format."""
+    """A registered name (math500, calculus, calculus_v2) or a path to a JSONL file in our format."""
     if name_or_path in DATASETS:
         return DATASETS[name_or_path]()
     p = Path(name_or_path)
