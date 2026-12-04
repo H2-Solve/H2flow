@@ -32,7 +32,30 @@ answers were right. Often SymPy had been given the wrong problem.
 | SymPy verification | `verification.py`, `answer_check.py`, `intent_extraction_prompt.txt` | Basic operations |
 | RAG prompting and generation | `RAG/main.py` | Answers first, then checks |
 | Web page and its backend | `ui/` | Local page plus `ui/connector.py` |
-| Accuracy benchmarking (raw model vs. system) | `benchmarking/` | `base` and `sympy` arms ready; `rag` and `full` pending |
+| Accuracy benchmarking (raw model vs. system) | `benchmarking/` | All four arms ready |
+
+## Results
+
+**H2flow is about as accurate as the base model (`gemma3:4b` alone), not better.** It adds textbook sources and a "verified" label.
+
+| Problems | Base model | H2flow now | Old RAG prompt | Old full H2flow |
+| --- | --- | --- | --- | --- |
+| Harder calculus (200) | 56.5% | 54.0% | 46.5% | not run |
+| General math: MATH-500 (500) | 72.8%* | 73.4% | 64.4% | 26.9% |
+| General math, only problems not used to choose the prompt (400) | 70.2%* | 70.2% | 62.2% | |
+| Starter calculus (27) | 100%* | 92.6% | 92.6% | 66.7% |
+
+\* From the current design without passages, which gives the model the same prompt and settings as the base model. A separate base
+run scored 71.2% on MATH-500, on a slightly older Ollama version.
+
+- **The gaps between the base model and H2flow could be luck.** Without the problems used to choose the prompt, the base model got
+  421 of 627 right and H2flow 414. The true difference is probably between 4 points worse and 1.6 points better.
+- **The "verified" label was right 92 out of 95 times,** but only about 13% of the 727 answers got it.
+- **The old full H2flow scored much lower** because it threw away answers when SymPy disagreed.
+
+Limits: each current setup was run once, with one small model and only the calculus books. One of the two starter calculus misses is a correct
+answer the grader could not read. These runs came before H2flow learned to read `sin(x)` without a backslash; rechecking the
+saved answers changed no labels. These results are unofficial. The full write-up is in [benchmarking/RESULTS.md](benchmarking/RESULTS.md).
 
 ## Components
 
@@ -242,21 +265,11 @@ H2FLOW_LIVE=1 python -m pytest -q tests/test_integration.py
 grader for both. It reports accuracy with confidence intervals, a paired per-problem comparison, and cost
 (LLM calls and latency).
 
-- **Arms:** `base` (raw `gemma3:4b`) and `sympy` (the intent extraction → SymPy path in `verification.py`) are ready.
-  `rag` and `full` (`rag_with_verification`) work on the branch `experiment/solve-first-app` *(not on main)*.
-- **Datasets:** MATH-500 (general math, downloaded on first use) and a starter calculus set written for this benchmark, with
-  SymPy-computed answers.
-- **Results for the current design** (one run each, unofficial; full write-up in `benchmarking/RESULTS.md` on the branch
-  `experiment/solve-first-app`):
-
-  | Problems | Same design, no passages | H2flow (with passages) | Previous RAG prompt |
-  | --- | --- | --- | --- |
-  | Harder calculus (200) | 56.5% | 54.0% | 46.5% |
-  | MATH-500, not used to choose the prompt (400) | 70.2% | 70.2% | 62.2% |
-  | Starter calculus (27) | 100% | 92.6% | 92.6% |
-
-  Passages do not raise accuracy. The gaps between the first two columns are small enough to be chance. 92 of 95 "verified"
-  answers were right. Before this design, H2flow end to end scored 26.9% on MATH-500, because it threw away answers SymPy disagreed with.
+- **Arms:** `base` (raw `gemma3:4b`) and `sympy` (the intent extraction → SymPy path in `verification.py`),
+  `rag` (`rag()`) and `full` (`rag_with_verification`, H2flow end to end). `rag` and `full` need Elasticsearch and the index.
+- **Datasets:** MATH-500 (general math, downloaded on first use), a starter calculus set written for this benchmark, with
+  SymPy-computed answers, and `calculus_v2` (200 harder calculus problems from UGMathBench, downloaded on first use).
+- **Results:** see [Results](#results).
 - **Protocol:** 3 seeds at temperature 0.2. Answers are graded with Math-Verify, which is independent of the system's own
   verification code. Each run saves a manifest recording the model digest, prompt, dataset hash and machine.
 
@@ -301,7 +314,27 @@ The design choices, full protocol, output formats and benchmark TODOs are in [be
 - No CI, lockfile, or agreed Python version.
 
 **Benchmarking**
-- The `rag` and `full` arms are not on `main` yet. The benchmark's own TODOs are in [benchmarking/README.md](benchmarking/README.md#todo).
+- The current results are one run per setup, not the full protocol. The benchmark's own TODOs are in [benchmarking/README.md](benchmarking/README.md#todo).
 - Raw-model baseline (gemma3:4b): 73.7% on MATH-500, in line with the published 75.6, and 100% on the 27-problem calculus starter set.
-  The calculus set needs harder problems before it can show whether the system helps. Details are in
+  On the harder `calculus_v2` it scores 56.5% (unofficial, one run). Details are in
   [benchmarking/README.md](benchmarking/README.md#baseline-results).
+
+## Suggested next steps
+
+H2flow matches the base model but does not beat it yet. These tests could show what would give it an edge.
+
+**Test more textbooks for RAG.** Our tests only used the three calculus books. Add one source at a time, to see which one helps.
+
+- **Precalculus 2e** (OpenStax): trigonometry and functions
+- **College Algebra 2e** (OpenStax): algebra slips are a common mistake in calculus answers
+- **Introductory Statistics 2e** (OpenStax): a subject our tests did not cover
+- **Active Calculus**: the same subject, explained differently (needs a new parser)
+
+**Test more models.** We only tested `gemma3:4b` (Google, 4B parameters). Try other sizes and labs, each with and without textbook passages.
+
+| Open model (Ollama name) | Lab | Size | Question to answer |
+| --- | --- | --- | --- |
+| `granite4:3b` | IBM | 3B | Do passages help a smaller model more? |
+| `phi4-mini-reasoning` | Microsoft | 3.8B | Does a similar-sized model trained for math do better? |
+| `ministral-3:8b` | Mistral | 8B | Does a bigger model make better use of passages? |
+| `qwen3.5:9b` | Alibaba | 9B | Does RAG still matter for an even larger model? |

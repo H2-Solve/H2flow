@@ -12,12 +12,17 @@ The first target is **`gemma3:4b`** (Ollama). Any Ollama model can be passed wit
 | --- | --- | --- |
 | `base` | Raw model, zero-shot step-by-step prompt, answer in `\boxed{}` | **Ready** |
 | `sympy` | `verification.py` intent extraction → SymPy. Falls back to `base` when unsupported, failed or timed out | **Ready** (uses the system code on main) |
-| `rag` | `RAG/main.py` `rag()` with real retrieval | **Pending**, see [TODO](#todo) |
-| `full` | `rag_with_verification()`, H2flow end to end | **Pending**, see [TODO](#todo) |
+| `rag` | `RAG/main.py` `rag()` with real Elasticsearch retrieval | **Ready** (needs Elasticsearch and the index), see [The `rag` and `full` arms](#the-rag-and-full-arms) |
+| `full` | `rag_with_verification()`, H2flow end to end (answer with textbook passages, then check) | **Ready** (needs Elasticsearch and the index), see [The `rag` and `full` arms](#the-rag-and-full-arms) |
+
+**Latest results:** H2flow is about as accurate as the raw model, not better: 54.0% against 56.5% on `calculus_v2`, 73.4% against
+72.8% on MATH-500, and 92.6% against 100% on calculus v1. The gaps could be chance. Details, older results and limits are in
+[RESULTS.md](RESULTS.md).
 
 | Dataset | Size | Purpose |
 | --- | --- | --- |
 | `math500` | 500 | General math ([MATH-500](https://huggingface.co/datasets/HuggingFaceH4/MATH-500)); downloaded on first use into `.cache/` |
+| `calculus_v2` | 200 | Harder single-answer Calculus I/II from [UGMathBench](https://arxiv.org/abs/2501.13766); downloaded and built on first use into `.cache/` (GPL-3.0, so not committed) |
 | `calculus` | 27 (starter) | H2flow's domain: limits, derivatives, definite integrals, applications ([data/calculus_v1.jsonl](data/calculus_v1.jsonl)) |
 
 ## Baseline results
@@ -87,6 +92,42 @@ python -m benchmarking.report benchmarking/results/raw/<math500-base-run> --save
 python -m benchmarking.report benchmarking/results/raw/<calculus-base-run> benchmarking/results/raw/<calculus-sympy-run>
 ```
 
+RAG and full-system runs (Elasticsearch up via `docker compose up -d`, textbooks indexed; see the root README).
+Each model call keeps the system's own temperature, so `--temperature` does not apply to these arms. Compare them
+against a base run at temperature 0, the temperature `rag()` uses:
+
+```bash
+python -m benchmarking.run --arm base --dataset math500 --temperature 0 --seeds 0 --run-name math500-base-gemma3-4b-t0
+```
+
+```bash
+python -m benchmarking.run --arm rag --dataset math500 --seeds 0
+```
+
+```bash
+python -m benchmarking.run --arm full --dataset math500
+```
+
+Most `rag` answers aren't in `\boxed{}`, so extract them first, then report both ways
+(see [Answer extraction](#answer-extraction)):
+
+```bash
+python -m benchmarking.extract benchmarking/results/raw/math500-base-gemma3-4b-t0 benchmarking/results/raw/<math500-rag-run> benchmarking/results/raw/<math500-full-run>
+```
+
+```bash
+python -m benchmarking.report benchmarking/results/raw/math500-base-gemma3-4b-t0 benchmarking/results/raw/<math500-rag-run> benchmarking/results/raw/<math500-full-run> --grading extracted
+```
+
+Without `--grading extracted` the report uses strict grades, and each run still shows a line comparing the strict and
+extracted scores.
+
+On Windows, set `OLLAMA_HOST=http://127.0.0.1:11434` and `H2FLOW_ES_URL=http://127.0.0.1:9201` first. Calls to
+`localhost` try IPv6 first and each one waits about 2 s, which inflates latency in proportion to the number of calls.
+
+`rag` is deterministic at temperature 0, so one seed is enough. `full` retries at temperature 0.2, so keep 3 seeds.
+Paired comparisons work across runs with different seed counts (they use each problem's fraction of correct seeds).
+
 An interrupted run continues where it stopped, using its saved settings:
 
 ```bash
@@ -155,6 +196,88 @@ how many problems took each route, and on the calculus set, how often the extrac
 Limits inherited from `verification.py`: the intent model is fixed there (`gemma3:4b`, temperature 0), so `--model` and
 `--temperature` don't apply to that call, and its token counts aren't exposed.
 
+### The `rag` and `full` arms
+
+**`full` runs the current design: answer with textbook passages, then check.** Older `full` results in RESULTS.md used the design before it.
+The arm for that one is on the branch `experiment/solve-first-app` (commit `5a20dc3`), and its routes are explained in [RESULTS.md](RESULTS.md#why-full-loses).
+
+Both arms run the system code in the working tree unchanged (`RAG/main.py`, `verification.py`, `answer_check.py`). For each problem they
+swap the system's model objects (`llm`, `solver_llm`, `extractor_llm`) for stand-ins that call Ollama through the harness
+client, then restore them ([arms/_system.py](arms/_system.py)). The system's prompts, retrieval and SymPy check are untouched.
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| Temperature | The system's own per model: all 0. Recorded in the manifest. | Measures the system as configured. A base run at temperature 0 matches it. |
+| `num_ctx`, `num_predict` | Harness values (8192, 4096) | `num_ctx` 8192 keeps five chunks from being cut silently. `num_predict` stops repetition loops. |
+| Seed | Call *n* of an attempt uses `seed + 1000·n` | The first call matches the base arm's seed. |
+| Model | `--model` for every call (default `gemma3:4b`, what the system hard-codes) | Prints a warning if they differ. |
+| Retrieval | `rag`: `top_k` 5. `full`: 3 passages, no exercise lists or glossaries. Both: index `H2FLOW_ES_INDEX` (default `textbook-chunks`) at `H2FLOW_ES_URL` | `setup` refuses to run if Elasticsearch or the index is missing. The manifest records the index's chunk and `Exercises` counts. |
+| SymPy (`full`) | The system's own check, in a child process with a 30 s limit | A runaway integral would hang the run. |
+
+Each attempt records its calls (role, seed, tokens, latency, stop reason). Both record the retrieved chunks. `full` also records the
+intent, the SymPy result and why an answer was unchecked.
+
+**Grading.**
+- `rag`: the prompt asks for no marked answer, so Math-Verify reads the whole response. Watch the extraction-failure count.
+- `full`: graded on the model's boxed answer, whatever the label.
+
+**`full` routes** are the system's labels, shown in the report. All are graded:
+
+| Route | Meaning |
+| --- | --- |
+| `verified` | SymPy got the same answer |
+| `disagree` | SymPy got something else |
+| `unchecked` | SymPy could not help, or the answer was cut off |
+
+An exception gives `<phase>_error` and counts as an error. The label uses Math-Verify, and so does the grader, so a reading mistake
+could affect both. Say so when you report label accuracy.
+
+### Answer extraction
+
+The base prompt asks for `\boxed{}`, but the system's RAG prompt doesn't. Without a box, Math-Verify grades the last
+expression in the text, which is often not the answer: `2x/(x^2+1)` was read as `1).`, and `8π` as `8`. On calculus v1,
+17 of 27 `rag` answers were unboxed, and strict grading marked 7 correct answers wrong (66.7% strict, 92.6% by hand).
+
+[extract.py](extract.py) fixes this for grading only. For each attempt with no `\boxed{}` in its graded text (and no
+error or truncation), it asks `gemma3:4b` (temperature 0, prompt [prompts/extract_v1.txt](prompts/extract_v1.txt)) to copy
+the final answer the response states into `\boxed{}`, or `\boxed{NONE}` if it states none.
+`report --grading extracted` grades those attempts on the copy. Every other attempt keeps its strict grade.
+
+- **The extractor sees only the response:** not the gold answer, and not the question. In an earlier draft that showed the question,
+  the extractor solved a problem the response had declined to answer.
+- **The raw attempts are never changed.** Extractions go to `extraction.json` and `extracted.jsonl` in the run folder,
+  each tied to the sha256 of the response it read. Re-running continues; `--redo` starts over.
+- **Extractor calls are not system cost** and are not added to calls, tokens or latency.
+- **Function names:** names written without a backslash (`sin(x)`) get one before grading, since Math-Verify would read
+  `sin` as s·i·n.
+
+**Validation** (prompt `extract_v1`):
+
+| Check | Result |
+| --- | --- |
+| Calculus v1 `rag` run, 17 unboxed answers, against hand grades | 17/17 agree; the run scores 25/27 (92.6%), the same as by hand. The response that declined to answer became `NONE`. |
+| Base MATH-500 answers with `\boxed{}` unwrapped to plain text: 116 wrong originals | **0 turned correct.** The extractor never fixed a wrong answer. |
+| Same, 100 random correct originals | 92 kept. 8 lost: an intermediate value was picked, or a text answer (`Navin`, `(E)`) was dropped. |
+
+So the extracted score can **miss** correct answers but did not **invent** any: treat it as a slightly conservative
+estimate. Report both numbers, and look at the report's `(+fixed / −lost)` counts: a large "lost" count means the
+extractor is dropping answers that strict grading happened to read correctly. Changing the prompt means
+adding `extract_v2.txt` and repeating this validation.
+
+### `calculus_v2`
+
+`data/build_calculus_v2.py` downloads a pinned version of UGMathBench's single-variable calculus file and builds the 200
+problems listed in `data/calculus_v2_ids.txt`. The chosen problems are text-only with one answer, balanced by topic, and leave out
+the 50 trial problems used to tune the grader (`data/calculus_v2_trial_ids.txt`). Problems read and rejected by hand are listed in
+`EXCLUDED`, with reasons.
+
+Its answer keys come from homework software, so many are rounded decimals. `key_grading.py` takes a second look at answers
+Math-Verify rejects, for this set only: the same formula written differently, a missing or extra constant when the problem is an indefinite
+integral, and correct rounding (not merely close). A short decimal key such as `0.2` counts as exact, and *e* or pi written to
+about 15 digits counts as the exact constant. The limits to know: the
+answer keys were not re-solved, the problems are public so the model may have seen them, and the WeBWorK origin of
+the problems (and any license that follows) is not confirmed.
+
 ### Adding a dataset or arm
 
 - **Dataset:** write a JSONL file with `id`, `problem`, `answer_latex` (no `$`), plus any metadata such as `topic` or `level`, which the report
@@ -193,24 +316,28 @@ Published Gemma 3 4B scores (for calibration, not comparison):
 
 ## TODO
 
+**Runs:** (results in [RESULTS.md](RESULTS.md))
+- [x] Re-run `base` at temperature 0 (1 seed) on MATH-500 and calculus, as the comparison point for `rag` and `full`. Keep the
+      temperature 0.2 baseline above as its own result.
+- [x] Run `rag` (1 seed) and `full` (3 seeds) on both sets, then `extract` every run and report with `--grading extracted`.
+      Check the routes for `full`.
+- [x] Hand-check a sample of extracted `rag` grades on MATH-500 (all 106 read: 102 faithful, 4 not; 3 correct answers graded wrong, none wrongly turned correct).
+- [x] Re-run `full` after the app was redesigned (one seed).
+- [ ] Repeat it with the official protocol (3 seeds).
+
 **Blocked on system code** (benchmark side ready; each item names what the system has to provide):
-- [ ] `rag` arm ([arms/rag.py](arms/rag.py)): needs `RAG/main.py` to be importable without running a query, and `rag()` to use
-      `search.retrieve.get_documents` in place of `get_documents_dummy`. Check extraction failures on its first run, because the RAG prompt doesn't ask for
-      a marked final answer.
-- [ ] `full` arm ([arms/full.py](arms/full.py)): needs `rag_with_verification()` to be implemented, and per-question usage (LLM calls,
-      retries, tokens) to be exposed so cost can be compared.
-- [ ] Optional API mode for `full`, posting to `POST /api/v1/questions` once the API (`dylan/backend-api-starter`) is merged.
+- [ ] Optional API mode for `full`, posting to `POST /api/rag` (`ui/connector.py`).
 - [ ] `sympy` arm: token counts for the intent call, and running it with models other than `gemma3:4b`. Both need `verification.py` to expose them.
 
 **Benchmark side:**
 - [x] Run and commit the `base` baseline on MATH-500 and calculus (gemma3:4b, default protocol). See [Baseline results](#baseline-results).
 - [x] Hand-check about 50 graded attempts for that baseline (protocol step 4).
-- [ ] **Priority:** the base model scores 100% on calculus v1, so the set can't show improvement. Grow it from 27 to about 200 problems, weighted
-      toward harder items (multi-step integration, integration by parts and substitution, series, related rates, optimization). Write it as
-      `calculus_v2` so v1 results stay comparable. Keep the problems Calculus I/II, written for the benchmark, with `expected_operation`
-      labels. Add full intent labels (expression, bounds) to score intent extraction beyond the operation.
+- [x] Add a harder calculus set, since the base model scores 100% on calculus v1. `calculus_v2` has 200 problems taken from UGMathBench
+      instead of written for the benchmark. `base` scores 56.5% on it.
+- [ ] Repeat `base` on `calculus_v2` with more seeds.
+- [ ] Add intent labels (operation, expression, bounds) to `calculus_v2`, to score intent extraction on its own.
 - [ ] Add a small "unsupported" set (non-math and conceptual questions) to check the system routes them away from SymPy.
 - [ ] Optional arm E: base model, best-of-n majority vote with the same number of LLM calls as `full`, to test whether the system beats just
       spending more compute.
-- [ ] Optional: IntegralBench subset as a hard-integral stress test, and a second model (for example `qwen3:4b`) with `--model`.
-- [ ] Write up results in `benchmarking/RESULTS.md` once `full` runs.
+- [ ] Optional: IntegralBench subset as a hard-integral stress test, and other models (see the [main README](../README.md#suggested-next-steps)).
+- [x] Write up results in [RESULTS.md](RESULTS.md).

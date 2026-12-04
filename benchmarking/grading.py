@@ -51,13 +51,27 @@ def parse_gold(answer_latex: str):
     return mv.parse(text, extraction_config=[mv.LatexExtractionConfig()], **_PARSE_KW)
 
 
+def boxed_text(text: str) -> str | None:
+    """Contents of the last \\boxed{...}, matching nested braces."""
+    marker = "\\boxed{"
+    start = text.rfind(marker)
+    if start == -1:
+        return None
+    begin, depth = start + len(marker), 1
+    for i in range(begin, len(text)):
+        depth += {"{": 1, "}": -1}.get(text[i], 0)
+        if depth == 0:
+            return text[begin:i].strip() or None
+    return None
+
+
 def parse_prediction(text: str):
     return _mv().parse(text, **_PARSE_KW)
 
 
 def grade(answer_latex: str, final_text: str | None, *, truncated: bool = False,
-          error: str | None = None) -> dict:
-    """-> {"outcome": ..., "extracted": str | None}."""
+          error: str | None = None, meta: dict | None = None) -> dict:
+    """-> {"outcome": ..., "extracted": str | None}. `meta` with a `key` adds key_grading.py's second look."""
     if error:
         return {"outcome": "error", "extracted": None}
     if truncated:
@@ -69,4 +83,9 @@ def grade(answer_latex: str, final_text: str | None, *, truncated: bool = False,
     if not gold:
         raise ValueError(f"gold answer could not be parsed: {answer_latex!r}")
     ok = _mv().verify(gold, pred, **_VERIFY_KW)
+    if not ok and (meta or {}).get("key"):
+        from .key_grading import matches_key
+
+        shown = boxed_text(final_text) or str(pred[-1])
+        ok = matches_key(gold, pred, meta, shown)
     return {"outcome": "correct" if ok else "wrong_answer", "extracted": str(pred[-1])}

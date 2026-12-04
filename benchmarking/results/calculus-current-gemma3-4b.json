@@ -1,0 +1,331 @@
+{
+  "summaries": [
+    {
+      "run_id": "app-calculus-full",
+      "arm": "full",
+      "dataset": "calculus",
+      "model": "gemma3:4b",
+      "model_digest": "68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7",
+      "quantization": "Q4_K_M",
+      "options": {
+        "temperature": 0.0,
+        "num_ctx": 8192,
+        "num_predict": 4096
+      },
+      "prompt": "base_v1",
+      "n_problems": 27,
+      "seeds": [
+        0
+      ],
+      "per_seed": {
+        "0": {
+          "correct": 27,
+          "n": 27,
+          "accuracy": 1.0,
+          "wilson95": [
+            0.8754409628553641,
+            1.0
+          ]
+        }
+      },
+      "accuracy_mean": 1.0,
+      "accuracy_sd_over_seeds": 0.0,
+      "bootstrap95_over_problems": [
+        1.0,
+        1.0
+      ],
+      "outcomes": {
+        "correct": 27
+      },
+      "routes": {
+        "verified": 18,
+        "unchecked": 4,
+        "disagree": 5
+      },
+      "groups": {
+        "topic": {
+          "algebra": {
+            "accuracy": 1.0,
+            "n": 2
+          },
+          "applications": {
+            "accuracy": 1.0,
+            "n": 6
+          },
+          "derivatives": {
+            "accuracy": 1.0,
+            "n": 7
+          },
+          "integrals": {
+            "accuracy": 1.0,
+            "n": 6
+          },
+          "limits": {
+            "accuracy": 1.0,
+            "n": 6
+          }
+        }
+      },
+      "cost": {
+        "latency_s": 5.993021040740536,
+        "llm_calls": 2.0,
+        "prompt_tokens": 772.3703703703703,
+        "completion_tokens": 430.9259259259259
+      },
+      "intent": {
+        "operation_accuracy": 0.7777777777777778,
+        "n": 27
+      },
+      "system_temperatures": {
+        "solver": 0.0,
+        "intent": 0.0
+      },
+      "grading": {
+        "mode": "extracted",
+        "strict_accuracy": 1.0,
+        "extracted_accuracy": 1.0,
+        "changed_to_correct": 0,
+        "changed_to_wrong": 0,
+        "unboxed": 0,
+        "extracted": 0,
+        "missing": 0,
+        "extractor": {
+          "model": "gemma3:4b",
+          "model_digest": "68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7",
+          "prompt": "extract_v1",
+          "prompt_sha256": "831c7904a7d5415a2e4f8e7409b0740d6831d000789106affb205354aef21ff6"
+        }
+      },
+      "complete": true
+    },
+    {
+      "run_id": "calculus-rag-gemma3-4b-rtx4060",
+      "arm": "rag",
+      "dataset": "calculus",
+      "model": "gemma3:4b",
+      "model_digest": "68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7",
+      "quantization": "Q4_K_M",
+      "options": {
+        "temperature": 0.2,
+        "num_ctx": 8192,
+        "num_predict": 4096
+      },
+      "prompt": "base_v1",
+      "n_problems": 27,
+      "seeds": [
+        0
+      ],
+      "per_seed": {
+        "0": {
+          "correct": 25,
+          "n": 27,
+          "accuracy": 0.9259259259259259,
+          "wilson95": [
+            0.7663002270926937,
+            0.9794457783026165
+          ]
+        }
+      },
+      "accuracy_mean": 0.9259259259259259,
+      "accuracy_sd_over_seeds": 0.0,
+      "bootstrap95_over_problems": [
+        0.8148148148148148,
+        1.0
+      ],
+      "outcomes": {
+        "correct": 25,
+        "extraction_failure": 2
+      },
+      "routes": {
+        "rag": 27
+      },
+      "groups": {
+        "topic": {
+          "algebra": {
+            "accuracy": 1.0,
+            "n": 2
+          },
+          "applications": {
+            "accuracy": 1.0,
+            "n": 6
+          },
+          "derivatives": {
+            "accuracy": 1.0,
+            "n": 7
+          },
+          "integrals": {
+            "accuracy": 1.0,
+            "n": 6
+          },
+          "limits": {
+            "accuracy": 0.6666666666666666,
+            "n": 6
+          }
+        }
+      },
+      "cost": {
+        "latency_s": 3.7492197555555626,
+        "llm_calls": 1.0,
+        "prompt_tokens": 1786.0,
+        "completion_tokens": 231.4814814814815
+      },
+      "intent": null,
+      "system_temperatures": {
+        "answer": 0.0
+      },
+      "grading": {
+        "mode": "extracted",
+        "strict_accuracy": 0.7037037037037037,
+        "extracted_accuracy": 0.9259259259259259,
+        "changed_to_correct": 7,
+        "changed_to_wrong": 1,
+        "unboxed": 16,
+        "extracted": 16,
+        "missing": 0,
+        "extractor": {
+          "model": "gemma3:4b",
+          "model_digest": "68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7",
+          "prompt": "extract_v1",
+          "prompt_sha256": "831c7904a7d5415a2e4f8e7409b0740d6831d000789106affb205354aef21ff6"
+        }
+      },
+      "complete": true
+    },
+    {
+      "run_id": "rag-newindex-calculus-full",
+      "arm": "full",
+      "dataset": "calculus",
+      "model": "gemma3:4b",
+      "model_digest": "68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7",
+      "quantization": "Q4_K_M",
+      "options": {
+        "temperature": 0.0,
+        "num_ctx": 8192,
+        "num_predict": 4096
+      },
+      "prompt": "base_v1",
+      "n_problems": 27,
+      "seeds": [
+        0
+      ],
+      "per_seed": {
+        "0": {
+          "correct": 25,
+          "n": 27,
+          "accuracy": 0.9259259259259259,
+          "wilson95": [
+            0.7663002270926937,
+            0.9794457783026165
+          ]
+        }
+      },
+      "accuracy_mean": 0.9259259259259259,
+      "accuracy_sd_over_seeds": 0.0,
+      "bootstrap95_over_problems": [
+        0.8148148148148148,
+        1.0
+      ],
+      "outcomes": {
+        "correct": 25,
+        "wrong_answer": 2
+      },
+      "routes": {
+        "verified": 17,
+        "unchecked": 4,
+        "disagree": 6
+      },
+      "groups": {
+        "topic": {
+          "algebra": {
+            "accuracy": 1.0,
+            "n": 2
+          },
+          "applications": {
+            "accuracy": 1.0,
+            "n": 6
+          },
+          "derivatives": {
+            "accuracy": 0.7142857142857143,
+            "n": 7
+          },
+          "integrals": {
+            "accuracy": 1.0,
+            "n": 6
+          },
+          "limits": {
+            "accuracy": 1.0,
+            "n": 6
+          }
+        }
+      },
+      "cost": {
+        "latency_s": 5.983250829629672,
+        "llm_calls": 2.0,
+        "prompt_tokens": 1863.7777777777778,
+        "completion_tokens": 388.51851851851853
+      },
+      "intent": {
+        "operation_accuracy": 0.7777777777777778,
+        "n": 27
+      },
+      "system_temperatures": {
+        "solver": 0.0,
+        "intent": 0.0
+      },
+      "grading": {
+        "mode": "extracted",
+        "strict_accuracy": 0.9259259259259259,
+        "extracted_accuracy": 0.9259259259259259,
+        "changed_to_correct": 0,
+        "changed_to_wrong": 0,
+        "unboxed": 0,
+        "extracted": 0,
+        "missing": 0,
+        "extractor": null
+      },
+      "complete": true
+    }
+  ],
+  "comparisons": [
+    {
+      "baseline": "app-calculus-full",
+      "other": "calculus-rag-gemma3-4b-rtx4060",
+      "n_common": 27,
+      "diff": -0.07407407407407407,
+      "diff_ci95": [
+        -0.18518518518518517,
+        0.0
+      ],
+      "bootstrap_p": 0.242,
+      "fixed": 0,
+      "broken": 2,
+      "both_correct": 25,
+      "both_wrong": 0,
+      "mcnemar_p": 0.5
+    },
+    {
+      "baseline": "app-calculus-full",
+      "other": "rag-newindex-calculus-full",
+      "n_common": 27,
+      "diff": -0.07407407407407407,
+      "diff_ci95": [
+        -0.18518518518518517,
+        0.0
+      ],
+      "bootstrap_p": 0.2614,
+      "fixed": 0,
+      "broken": 2,
+      "both_correct": 25,
+      "both_wrong": 0,
+      "mcnemar_p": 0.5
+    }
+  ],
+  "grader": {
+    "grader": "math-verify",
+    "extraction": "default LatexExtractionConfig + ExprExtractionConfig",
+    "timeouts": "disabled",
+    "math-verify": "0.9.0",
+    "sympy": "1.14.0",
+    "antlr4-python3-runtime": "4.13.2"
+  }
+}
