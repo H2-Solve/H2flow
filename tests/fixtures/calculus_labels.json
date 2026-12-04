@@ -1,0 +1,407 @@
+[
+ {
+  "id": "lim-01",
+  "intent": {
+   "operation": "limit",
+   "expression": "sin(5*x) / x",
+   "variable": "x",
+   "order": 1,
+   "lower_bound": null,
+   "upper_bound": null,
+   "evaluation_point": "0",
+   "limit_direction": "+-"
+  },
+  "boxed": "5",
+  "label": "verified"
+ },
+ {
+  "id": "lim-02",
+  "intent": {
+   "operation": "limit",
+   "expression": "(3*x**2 - x) / (2*x**2 + 7)",
+   "variable": "x",
+   "order": 1,
+   "lower_bound": null,
+   "upper_bound": "oo",
+   "evaluation_point": null,
+   "limit_direction": "+-"
+  },
+  "boxed": "3/2",
+  "label": "unchecked"
+ },
+ {
+  "id": "lim-03",
+  "intent": {
+   "operation": "limit",
+   "expression": "(x**2 - 4) / (x - 2)",
+   "variable": "x",
+   "order": 1,
+   "lower_bound": null,
+   "upper_bound": null,
+   "evaluation_point": "2",
+   "limit_direction": "+-"
+  },
+  "boxed": "4",
+  "label": "verified"
+ },
+ {
+  "id": "lim-04",
+  "intent": {
+   "operation": "limit",
+   "expression": "x*ln(x)",
+   "variable": "x",
+   "order": 1,
+   "lower_bound": "0",
+   "upper_bound": "oo",
+   "evaluation_point": null,
+   "limit_direction": "+-"
+  },
+  "boxed": "0",
+  "label": "unchecked"
+ },
+ {
+  "id": "lim-05",
+  "intent": {
+   "operation": "limit",
+   "expression": "(1 - cos(x)) / x**2",
+   "variable": "x",
+   "order": 1,
+   "lower_bound": null,
+   "upper_bound": null,
+   "evaluation_point": "0",
+   "limit_direction": "+-"
+  },
+  "boxed": "1/2",
+  "label": "verified"
+ },
+ {
+  "id": "lim-06",
+  "intent": {
+   "operation": "limit",
+   "expression": "(1 + 2/x)**x",
+   "variable": "x",
+   "order": 1,
+   "lower_bound": null,
+   "upper_bound": "oo",
+   "evaluation_point": null,
+   "limit_direction": "+-"
+  },
+  "boxed": "e^2",
+  "label": "unchecked"
+ },
+ {
+  "id": "der-01",
+  "intent": {
+   "operation": "derivative",
+   "expression": "x**3 * sin(x) + x**3 * cos(x)",
+   "variable": "x",
+   "order": 1,
+   "lower_bound": null,
+   "upper_bound": null,
+   "evaluation_point": null,
+   "limit_direction": "+-"
+  },
+  "boxed": "3x^2 \\sin(x) + x^3 \\cos(x)",
+  "label": "disagree"
+ },
+ {
+  "id": "der-02",
+  "intent": {
+   "operation": "derivative",
+   "expression": "e**(2*x) / x",
+   "variable": "x",
+   "order": 1,
+   "lower_bound": null,
+   "upper_bound": null,
+   "evaluation_point": "1",
+   "limit_direction": "+-"
+  },
+  "boxed": "e^2",
+  "label": "verified"
+ },
+ {
+  "id": "der-03",
+  "intent": {
+   "operation": "derivative",
+   "expression": "log(x**2 + 1)",
+   "variable": "x",
+   "order": 1,
+   "lower_bound": null,
+   "upper_bound": null,
+   "evaluation_point": null,
+   "limit_direction": "+-"
+  },
+  "boxed": "\\frac{2x}{x^2+1}",
+  "label": "verified"
+ },
+ {
+  "id": "der-04",
+  "intent": {
+   "operation": "derivative",
+   "expression": "x**4 - 3*x**2",
+   "variable": "x",
+   "order": 2,
+   "lower_bound": null,
+   "upper_bound": null,
+   "evaluation_point": "1",
+   "limit_direction": "+-"
+  },
+  "boxed": "6",
+  "label": "verified"
+ },
+ {
+  "id": "der-05",
+  "intent": {
+   "operation": "derivative",
+   "expression": "sqrt(1 + x**2)",
+   "variable": "x",
+   "order": 1,
+   "lower_bound": null,
+   "upper_bound": null,
+   "evaluation_point": null,
+   "limit_direction": "+-"
+  },
+  "boxed": "\\frac{x}{\\sqrt{1+x^2}}",
+  "label": "verified"
+ },
+ {
+  "id": "der-06",
+  "intent": {
+   "operation": "derivative",
+   "expression": "x * exp(x)",
+   "variable": "x",
+   "order": 1,
+   "lower_bound": null,
+   "upper_bound": null,
+   "evaluation_point": "0",
+   "limit_direction": "+-"
+  },
+  "boxed": "1",
+  "label": "verified"
+ },
+ {
+  "id": "der-07",
+  "intent": {
+   "operation": "derivative",
+   "expression": "atan(2*x)",
+   "variable": "x",
+   "order": 1,
+   "lower_bound": null,
+   "upper_bound": null,
+   "evaluation_point": null,
+   "limit_direction": "+-"
+  },
+  "boxed": "\\frac{2}{1+4x^2}",
+  "label": "verified"
+ },
+ {
+  "id": "int-01",
+  "intent": {
+   "operation": "integral",
+   "expression": "3*x**2 - 2*x + 1",
+   "variable": "x",
+   "order": 1,
+   "lower_bound": "0",
+   "upper_bound": "2",
+   "evaluation_point": null,
+   "limit_direction": "+-"
+  },
+  "boxed": "6",
+  "label": "verified"
+ },
+ {
+  "id": "int-02",
+  "intent": {
+   "operation": "integral",
+   "expression": "sin(x)",
+   "variable": "x",
+   "order": 1,
+   "lower_bound": "0",
+   "upper_bound": "pi",
+   "evaluation_point": null,
+   "limit_direction": "+-"
+  },
+  "boxed": "2",
+  "label": "verified"
+ },
+ {
+  "id": "int-03",
+  "intent": {
+   "operation": "integral",
+   "expression": "1/x",
+   "variable": "x",
+   "order": 1,
+   "lower_bound": "1",
+   "upper_bound": "e",
+   "evaluation_point": null,
+   "limit_direction": "+-"
+  },
+  "boxed": "1",
+  "label": "verified"
+ },
+ {
+  "id": "int-04",
+  "intent": {
+   "operation": "integral",
+   "expression": "x * exp(x)",
+   "variable": "x",
+   "order": 1,
+   "lower_bound": "0",
+   "upper_bound": "1",
+   "evaluation_point": null,
+   "limit_direction": "+-"
+  },
+  "boxed": "1",
+  "label": "verified"
+ },
+ {
+  "id": "int-05",
+  "intent": {
+   "operation": "integral",
+   "expression": "exp(-2*x)",
+   "variable": "x",
+   "order": 1,
+   "lower_bound": "0",
+   "upper_bound": "oo",
+   "evaluation_point": null,
+   "limit_direction": "+-"
+  },
+  "boxed": "1/2",
+  "label": "verified"
+ },
+ {
+  "id": "int-06",
+  "intent": {
+   "operation": "integral",
+   "expression": "1 / (1 + x**2)",
+   "variable": "x",
+   "order": 1,
+   "lower_bound": "0",
+   "upper_bound": "1",
+   "evaluation_point": null,
+   "limit_direction": "+-"
+  },
+  "boxed": "\\frac{\\pi}{4}",
+  "label": "verified"
+ },
+ {
+  "id": "app-01",
+  "intent": {
+   "operation": "integral",
+   "expression": "integrate(x**2 - x, (0, 1))",
+   "variable": "x",
+   "order": 1,
+   "lower_bound": "0",
+   "upper_bound": "1",
+   "evaluation_point": null,
+   "limit_direction": "+-"
+  },
+  "boxed": "\\frac{1}{6}",
+  "label": "unchecked"
+ },
+ {
+  "id": "app-02",
+  "intent": {
+   "operation": "derivative",
+   "expression": "x**3 - 3*x",
+   "variable": "x",
+   "order": 1,
+   "lower_bound": null,
+   "upper_bound": null,
+   "evaluation_point": null,
+   "limit_direction": "+-"
+  },
+  "boxed": "\\{-1, 1\\}",
+  "label": "disagree"
+ },
+ {
+  "id": "app-03",
+  "intent": {
+   "operation": "derivative",
+   "expression": "t**3 - 6*t**2 + 9*t",
+   "variable": "t",
+   "order": 1,
+   "lower_bound": null,
+   "upper_bound": null,
+   "evaluation_point": "2",
+   "limit_direction": "+-"
+  },
+  "boxed": "-3",
+  "label": "verified"
+ },
+ {
+  "id": "app-04",
+  "intent": {
+   "operation": "solve",
+   "expression": "x*(10 - x)",
+   "variable": "x",
+   "order": 1,
+   "lower_bound": null,
+   "upper_bound": null,
+   "evaluation_point": null,
+   "limit_direction": "+-"
+  },
+  "boxed": "25",
+  "label": "disagree"
+ },
+ {
+  "id": "app-05",
+  "intent": {
+   "operation": "integral",
+   "expression": "pi*integrate(sqrt(x)**2, (x, 0, 4))",
+   "variable": "x",
+   "order": 1,
+   "lower_bound": "0",
+   "upper_bound": "4",
+   "evaluation_point": null,
+   "limit_direction": "+-"
+  },
+  "boxed": "8\\pi",
+  "label": "disagree"
+ },
+ {
+  "id": "app-06",
+  "intent": {
+   "operation": "derivative",
+   "expression": "pi * (r)**2",
+   "variable": "r",
+   "order": 1,
+   "lower_bound": null,
+   "upper_bound": null,
+   "evaluation_point": "5",
+   "limit_direction": "+-"
+  },
+  "boxed": "20\\pi",
+  "label": "disagree"
+ },
+ {
+  "id": "alg-01",
+  "intent": {
+   "operation": "solve",
+   "expression": "x**2 - 5*x + 6",
+   "variable": "x",
+   "order": 1,
+   "lower_bound": null,
+   "upper_bound": null,
+   "evaluation_point": null,
+   "limit_direction": "+-"
+  },
+  "boxed": "\\{2, 3\\}",
+  "label": "verified"
+ },
+ {
+  "id": "alg-02",
+  "intent": {
+   "operation": "simplify",
+   "expression": "(x**2 - 1) / (x - 1)",
+   "variable": "x",
+   "order": 1,
+   "lower_bound": null,
+   "upper_bound": null,
+   "evaluation_point": null,
+   "limit_direction": "+-"
+  },
+  "boxed": "x+1",
+  "label": "verified"
+ }
+]
